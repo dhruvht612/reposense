@@ -253,7 +253,7 @@ CREATE TABLE sessions (
   id                TEXT PRIMARY KEY,
   repository_id     TEXT NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
   worktree_id       TEXT NOT NULL REFERENCES worktrees(id) ON DELETE CASCADE,
-  source            TEXT NOT NULL CHECK (source IN ('cli', 'claude', 'env')),
+  source            TEXT NOT NULL CHECK (source IN ('cli', 'claude', 'env', 'dashboard')),
   external_id       TEXT,                    -- Claude session_id or REPOSENSE_SESSION_ID; NULL for cli
   started_at        TEXT NOT NULL,
   last_activity_at  TEXT NOT NULL
@@ -268,7 +268,8 @@ CREATE TABLE scans (
   worktree_id            TEXT NOT NULL REFERENCES worktrees(id) ON DELETE CASCADE,
   trigger                TEXT NOT NULL CHECK (trigger IN
                            ('cli-scan', 'cli-since-last-session',
-                            'claude-startup', 'claude-resume', 'claude-clear')),
+                            'claude-startup', 'claude-resume', 'claude-clear',
+                            'dashboard-scan')),
   started_at             TEXT NOT NULL,
   duration_ms            INTEGER NOT NULL CHECK (duration_ms >= 0),
   complete               INTEGER NOT NULL CHECK (complete IN (0, 1)),
@@ -329,6 +330,7 @@ Notes:
 
 - `scan_refs` stores local branches and remote-tracking branches that were analyzed (both are needed to say "origin/main advanced by 6 commits"). Tags are not stored in the MVP.
 - `scan_paths` rows are written only when `storage.recordPaths` is `true`, capped at `workingTree.maxFiles` per category.
+- `dashboard` sessions and `dashboard-scan` triggers come from the local dashboard: one session per server run ([ADR-0006](docs/decisions/0006-local-web-dashboard.md)).
 - Hook `compact` events do not create scans (see [docs/SESSION_TRACKING.md §3](docs/SESSION_TRACKING.md#3-session-identification)), so `claude-compact` is not a valid trigger.
 - Connection pragmas: `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, `busy_timeout=2000`.
 

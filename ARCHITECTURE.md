@@ -10,7 +10,7 @@
 
 RepoSense is a single Node.js package that provides a CLI and an importable core library. It is organized in layers with strictly one-directional dependencies:
 
-1. **Interfaces** — the CLI (`src/cli`) and agent integrations (`src/integrations/*`). They parse input, call the core, choose a formatter, and write output.
+1. **Interfaces** — the CLI (`src/cli`), the local web dashboard (API server in `src/dashboard`, browser app in `web/`; [ADR-0006](docs/decisions/0006-local-web-dashboard.md)) and agent integrations (`src/integrations/*`). They parse input, call the core, choose a formatter or serialize JSON, and write output.
 2. **Application core** — use-case functions (`src/core`) such as `scanRepository()` and `compareRefs()`, plus session comparison (`src/session`).
 3. **Analysis** — analyzers (`src/analyzers`) that each answer one question about the repository using Git.
 4. **Infrastructure** — the Git runner (`src/git`), SQLite storage (`src/storage`), and configuration (`src/config`).
@@ -25,6 +25,7 @@ Guiding principles, each backed by an ADR:
 | Local-first: no network, no hosted service | [0003](docs/decisions/0003-local-first-architecture.md) |
 | Claude Code is the first integration, but the core is agent-independent | [0004](docs/decisions/0004-claude-code-first-integration.md) |
 | Read-only by default | [0005](docs/decisions/0005-read-only-by-default.md) |
+| Local web dashboard as a second interface over the same core | [0006](docs/decisions/0006-local-web-dashboard.md) |
 
 ### 1.1 High-level system architecture
 
@@ -32,6 +33,8 @@ Guiding principles, each backed by an ADR:
 flowchart TB
     subgraph Interfaces
         CLI["CLI - src/cli (Commander.js)"]
+        DASH["Dashboard API - src/dashboard (node:http)"]
+        WEB["Dashboard UI - web/ (React, built by Vite)"]
         CC["Claude Code integration - src/integrations/claude"]
         FUT["Future integrations - Codex, Cursor, VS Code"]
     end
@@ -56,6 +59,10 @@ flowchart TB
     CLAUDE["Claude Code process"]
 
     CLI --> APP
+    CLI --> DASH
+    WEB -- "HTTP JSON on 127.0.0.1 with token" --> DASH
+    DASH --> APP
+    DASH --> SES
     CLI --> SES
     CLI --> FMT
     CC --> APP
@@ -82,6 +89,8 @@ flowchart TB
 | Component | Path | Responsibility | Must not |
 |---|---|---|---|
 | CLI | `src/cli/` | Define commands and options with Commander.js; validate input with Zod; map errors to exit codes; select formatter; write stdout/stderr. | Contain analysis logic; call Git directly. |
+| Dashboard API | `src/dashboard/` | Loopback HTTP server: token, Host/Origin checks, rate limiting, static bundle serving, JSON routes that call `core`/`session` use cases and validate responses with `src/schemas`. | Run Git or open the database directly; accept paths or commands; be imported by any core module. |
+| Dashboard UI | `web/` | React single-page app built by Vite into `dist/web`; renders API responses; theme and view state only. | Perform Git analysis; import from `src` other than types from `src/schemas`. |
 | Claude integration | `src/integrations/claude/` | Hook handler (stdin → scan → stdout protocol); installer/uninstaller for settings and skill; skill template rendering. | Be imported by `core`, `analyzers`, `session`, `storage`, `git`. |
 | Use cases | `src/core/` | Orchestrate analyzers into reports (`scanRepository`, `getStatus`, `analyzeBranches`, `compareRefs`, `getHistory`); derive findings; apply budgets and limits. | Format output; know about Claude. |
 | Session | `src/session/` | Resolve session identity; record scan snapshots; select baselines; compute differences between a baseline snapshot and current state. | Format output; call Git except through `src/git`. |
@@ -103,6 +112,11 @@ flowchart LR
     cli --> formatters
     cli --> config
     cli --> integrations
+    cli --> dashboard
+    dashboard --> core
+    dashboard --> session
+    dashboard --> config
+    dashboard --> schemas
     integrations --> core
     integrations --> session
     integrations --> formatters
@@ -126,7 +140,8 @@ Rules:
 - `schemas` imports nothing from `src`.
 - `git` imports only `schemas` and Execa. No other module imports Execa.
 - `storage` imports only `schemas` and `better-sqlite3`. No other module imports `better-sqlite3`.
-- `core`, `session`, `analyzers`, `git`, `storage`, `formatters`, `config`, `schemas` must never import `cli` or `integrations`. This is what keeps the core agent-independent.
+- `core`, `session`, `analyzers`, `git`, `storage`, `formatters`, `config`, `schemas` must never import `cli`, `dashboard` or `integrations`. This is what keeps the core agent-independent.
+- `web/` is browser code: it may import only types from `src/schemas` (type-only imports, erased at build time).
 - Boundaries are enforced with ESLint `no-restricted-imports` rules (see [TECHNICAL_SPEC.md §2](TECHNICAL_SPEC.md#2-typescript-configuration)) and a test that fails on violations.
 
 Planned source layout:
@@ -149,9 +164,13 @@ src/
 │   └── migrations/           # 0001_initial.ts, ...
 ├── config/
 ├── formatters/               # terminal.ts, json.ts, markdown.ts, claude.ts
+├── dashboard/                # server.ts (HTTP, security), api.ts (routes)
 ├── integrations/
 │   └── claude/               # hook.ts, install.ts, settings-merge.ts
 └── schemas/
+web/                          # React + Vite dashboard (built into dist/web)
+├── index.html
+└── src/                      # pages/, components/, api client
 templates/
 └── claude/
     └── skills/reposense/SKILL.md
@@ -211,6 +230,36 @@ flowchart TD
 - The internal `hook` command (`reposense hook claude-session-start`) is hidden from default help but documented in [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md#reposense-hook-claude-session-start-internal).
 
 Command definitions, options and exit codes are specified in [TECHNICAL_SPEC.md §5–6](TECHNICAL_SPEC.md#5-cli-design).
+
+### 5.1 Local dashboard architecture
+
+`reposense dashboard` is a CLI command that starts the dashboard server ([ADR-0006](docs/decisions/0006-local-web-dashboard.md)). The server is a thin interface layer over the same use cases as the CLI:
+
+- **`src/dashboard/server.ts`** creates a `node:http` server bound to `127.0.0.1`. For every request it applies the security checks from [SECURITY.md §19](SECURITY.md#19-local-web-dashboard-security): Host, Origin, bearer token for `/api`, body size and security headers. It serves the prebuilt bundle from an in-memory file map.
+- **`src/dashboard/api.ts`** maps routes to use cases: `scanRepository`, `getStatus`, `analyzeBranches`, `compareRefs`, `getHistory`, `getCommit` and the session queries. It validates query parameters and bodies with Zod schemas from `src/schemas`, and validates responses before sending them. It keeps the latest scan report per repository in memory. `POST /api/scan` replaces that report, and records the scan in the run's `dashboard` session.
+- **`web/`** is a React app. It calls the API through a typed client that uses the report types inferred from `src/schemas`. It holds view state only (filters, selection, theme) and never computes Git facts.
+- In development, `npm run dev` starts Vite with the same API handler mounted as middleware, so the dashboard runs against the real repository with hot reload.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (web/)
+    participant S as Dashboard server (src/dashboard)
+    participant C as Core use cases (src/core, src/session)
+    participant G as Git runner (src/git)
+    B->>S: GET /api/scan?repo=r1 (Authorization: Bearer token)
+    S->>S: Check Host, Origin, token, params (Zod)
+    alt no cached report for r1
+        S->>C: scanRepository(context)
+        C->>G: allowlisted read-only git commands
+        G-->>C: parsed results
+        C-->>S: ScanReport (validated)
+    end
+    S-->>B: 200 JSON (ScanReport)
+    B->>S: POST /api/scan?repo=r1
+    S->>S: rate limit (one in flight, min interval)
+    S->>C: scanRepository + session.record (dashboard session)
+    S-->>B: 200 JSON (new ScanReport)
+```
 
 ## 6. Git Execution Architecture
 
@@ -444,6 +493,7 @@ Security requirements from [SECURITY.md](SECURITY.md) map onto components:
 | SEC-012 environment | `src/git/runner.ts` env construction; logger |
 | SEC-013 path containment | `src/config`, `src/integrations/claude/install.ts` |
 | SEC-014 dependency policy | `package.json` / lockfile; CI audit and approved-dependency check |
+| SEC-016 – SEC-021 dashboard | `src/dashboard/server.ts` (binding, token, Host/Origin, headers, static map, rate limit), `src/dashboard/api.ts` (parameter validation, read-only routes) |
 | SEC-015 future writes | No write capability exists in the MVP; any future `GitWriter` is a separate object never passed to hook or integration code paths ([SECURITY.md §14](SECURITY.md#14-future-state-modifying-features)) |
 
 ## 15. Open Questions

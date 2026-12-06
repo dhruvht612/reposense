@@ -97,7 +97,7 @@ The resulting failures are common and costly:
 The following are explicitly **not** goals for the MVP, and some are not goals at all:
 
 - RepoSense is not a Git client. It does not commit, merge, rebase, checkout, stage, reset, clean, fetch, pull, push or delete anything (see [SECURITY.md](SECURITY.md)).
-- No graphical user interface in the MVP.
+- No graphical user interface other than the local, read-only web dashboard (§10.9, [ADR-0006](docs/decisions/0006-local-web-dashboard.md)). No hosted, shared or network-accessible UI.
 - No hosted service, account system, or telemetry.
 - No dependency on an AI provider. AI-assisted insights are Future and opt-in.
 - No integration with GitHub/GitLab APIs (pull requests, CI status) in the MVP.
@@ -120,6 +120,7 @@ The following are explicitly **not** goals for the MVP, and some are not goals a
 | UC-8 | Ask Claude for a deeper repository investigation. | `/reposense` skill |
 | UC-9 | Feed repository state into scripts or other tools. | `--json` output |
 | UC-10 | Install and remove the Claude Code integration safely. | `reposense install claude` / `uninstall claude` |
+| UC-11 | Explore branches, commits, working-tree changes, findings and session history visually. | `reposense dashboard` |
 
 ## 10. Functional Requirements
 
@@ -215,6 +216,23 @@ Each requirement lists its priority. Detailed behavior lives in the linked speci
 | FR-106 | Squash-merge and rebase-merge detection (patch-ID based). | Future |
 | FR-107 | Any Git-state-modifying operation, under the authorization model in [SECURITY.md §14](SECURITY.md#14-future-state-modifying-features). | Future |
 
+### 10.9 Local web dashboard
+
+Decision record: [ADR-0006](docs/decisions/0006-local-web-dashboard.md). Security requirements: SEC-016 – SEC-021.
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-070 | `reposense dashboard [paths...]` starts a local HTTP server bound to the loopback interface, serving the dashboard and its API for the repositories containing the given paths (default: the working directory), and prints the URL. | MVP |
+| FR-071 | Overview page: repository summary (name, current branch, default branch, current commit, last scan time), health metrics (local branches, ahead, behind, diverged, stale, modified and untracked files), branch synchronization against the base ref with click-through to branch detail, recent commits, working-tree summary, and findings with severity and explanation. | MVP |
+| FR-072 | Branches page: searchable branch list with status filters (synchronized, ahead, behind, diverged, unrelated, stale, gone, no upstream), ahead/behind against upstream and base ref, last commit date, and a branch detail view with a read-only comparison against the default branch. | MVP |
+| FR-073 | Commits page: commit history for a selectable branch or all local branches and time window, showing author, subject, date and changed-file counts, with a commit detail view listing changed files and line statistics. Never shows diffs or file contents. | MVP |
+| FR-074 | Changes page: working-tree changes grouped as staged, modified (unstaged), untracked, deleted and conflicted, with paths and line statistics. Never shows file contents. | MVP |
+| FR-075 | Sessions page: recorded scans for the worktree with date, session source, trigger, branch and commit, and the differences from the previous recorded scan (refs added, deleted, advanced, rewritten; HEAD and working-tree changes). Resumed Claude sessions are labelled from the recorded trigger. | MVP |
+| FR-076 | Settings page: effective analysis configuration and default-branch detection (source and confidence), read-only; per-dashboard scan preferences (stale threshold, branch cap, recent commits) applied to subsequent dashboard scans without being persisted; theme preference stored in the browser. | MVP |
+| FR-077 | The user can trigger a new scan from the dashboard. Each dashboard scan is recorded as part of one `dashboard` session per server run (unless recording is disabled). | MVP |
+| FR-078 | All dashboard data comes from the shared core through the dashboard API. The frontend performs no Git analysis and never receives file contents or diffs. | MVP |
+| FR-079 | The repository selector lists only the repositories the server was started for; the API identifies them by opaque IDs and never accepts filesystem paths. | MVP |
+
 ## 11. Non-Functional Requirements
 
 | ID | Requirement | Priority |
@@ -254,6 +272,12 @@ Full definitions, rationale and verification are in [SECURITY.md](SECURITY.md).
 | SEC-013 | Contain all file access within the discovered repository and RepoSense's own directories; do not follow symlinks out of them. |
 | SEC-014 | Dependencies are pinned via lockfile and audited in CI. |
 | SEC-015 | Any future state-modifying capability requires explicit per-action authorization. |
+| SEC-016 | The dashboard server binds only to the loopback interface; there is no option to listen on other interfaces. |
+| SEC-017 | Every dashboard API request requires a per-run random token; the token is never sent to the server in a URL. |
+| SEC-018 | The dashboard rejects requests whose `Host` is not the loopback address and port it serves, and requests from any other `Origin`; it sends no CORS headers. |
+| SEC-019 | The dashboard API is read-only: it accepts no filesystem paths, Git arguments or commands; all parameters are validated with the CLI's Zod schemas; unknown parameters are rejected. |
+| SEC-020 | Dashboard-triggered scans are rate-limited (one in flight per repository, minimum interval between scans). |
+| SEC-021 | Dashboard responses carry a restrictive Content Security Policy and related headers; static files are served from a fixed set determined at startup. |
 
 ## 13. User Experience Requirements
 
@@ -268,12 +292,14 @@ Full definitions, rationale and verification are in [SECURITY.md](SECURITY.md).
 | UX-007 | Terminology is consistent across all outputs and documents (see the [Glossary](#appendix-a-glossary)). |
 | UX-008 | Suggested commands are inspection commands. When a state-changing action is relevant (for example `git fetch`), it is presented as an action for the user to decide on, never run automatically. |
 | UX-009 | Unknown or undeterminable values are shown as unknown, never guessed. |
+| UX-010 | The dashboard is keyboard-navigable, uses text and icons in addition to color for status, offers dark (default) and light themes, shows loading, empty and error states for every data view, and remains usable down to a 375 px wide viewport. |
 
 ## 14. MVP Scope
 
 **In scope for v0.1.0:**
 
-- Commands: `scan`, `status`, `branches`, `compare`, `history`, `since-last-session`, `install claude`, `uninstall claude`, and the internal `hook claude-session-start`.
+- Commands: `scan`, `status`, `branches`, `compare`, `history`, `since-last-session`, `dashboard`, `install claude`, `uninstall claude`, and the internal `hook claude-session-start`.
+- The local, read-only web dashboard (§10.9).
 - Output formats: terminal, JSON, Markdown, Claude.
 - All requirements marked **MVP** in sections 10–13.
 - SQLite session storage with migrations and retention.
@@ -311,6 +337,7 @@ Listed in priority order; sequencing is in [ROADMAP.md](ROADMAP.md).
 | US-010 | As a script author, I want stable JSON output so that I can build automation on RepoSense. | FR-041, NFR-010 |
 | US-011 | As a security-conscious user, I want assurance that RepoSense never changes my repository. | SEC-001–SEC-005 |
 | US-012 | As a multi-agent user, I want to be warned when my branch touches files other branches or worktrees are also changing. | FR-017, FR-025 |
+| US-013 | As a developer, I want to explore branch synchronization, commits and working-tree changes visually in my browser, without risk to my repository or exposure to the network. | FR-070 – FR-079, SEC-016 – SEC-021 |
 
 ## 17. Acceptance Criteria
 
@@ -362,6 +389,18 @@ Acceptance criteria are written against the synthetic repository scenarios defin
 | AC-042 | UX-005 | Every error code in [TECHNICAL_SPEC.md §10](TECHNICAL_SPEC.md#10-error-handling) has a CLI test asserting its exit code, a message naming the failing input, and a `hint` line. |
 | AC-043 | UX-007, UX-009 | Formatter tests assert that status and freshness words come only from the vocabulary in [docs/BRANCH_ANALYSIS.md](docs/BRANCH_ANALYSIS.md); undeterminable values (default branch, fetch time, counts after timeout) render as "unknown", never as a guessed value or `0`. |
 | AC-044 | UX-008 | Every finding's `suggestion.command` is either a RepoSense command, a read-only Git command, or has `kind: "user-action"`; a test checks suggestions against the Git allowlist and the user-action list. |
+| AC-045 | FR-070, SEC-016 | `reposense dashboard` listens on 127.0.0.1 only (verified by the bound address), prints a URL of the form `http://127.0.0.1:<port>/#token=<token>`, and serves the dashboard there. Outside a repository it exits 3 like other commands. |
+| AC-046 | SEC-017 | An `/api` request without the token, or with a wrong token, receives 401 and no repository data. Static assets contain no repository data. |
+| AC-047 | SEC-018 | A request with `Host: evil.example` (DNS rebinding) or `Origin: https://evil.example` receives 403; no response carries `Access-Control-Allow-Origin`. |
+| AC-048 | SEC-019, FR-079 | Requests with a filesystem path, an unknown repository ID, an unknown query parameter, or an invalid ref receive 400/404 with an error code; no route spawns a Git subcommand outside the allowlist. |
+| AC-049 | SEC-020 | A second `POST /api/scan` for the same repository within the minimum interval, or while a scan is running, receives 429. |
+| AC-050 | SEC-021 | Every response carries `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`; a path traversal attempt such as `/../package.json` returns the dashboard page or 404, never a file outside the bundle. |
+| AC-051 | FR-071, FR-078 | Against a synthetic repository, the Overview API data and the rendered page show the same current branch, default branch, branch counts per status and working-tree counts as `reposense scan --json` for that repository. |
+| AC-052 | FR-072 | Filtering the branch list by a status shows exactly the branches with that status; searching narrows by name; the detail view shows ahead/behind and the comparison returned by `compare` for that branch. |
+| AC-053 | FR-073, FR-074 | The Commits page lists the commits returned by the history use case for the selected ref and window; the commit detail lists files and line statistics only. The Changes page groups files exactly as the working-tree report does. |
+| AC-054 | FR-075, FR-077 | After two dashboard scans with a commit in between, the Sessions page lists both scans under one `dashboard` session and shows the advanced ref. |
+| AC-055 | FR-076 | Changing the stale threshold in Settings and rescanning changes which branches are marked stale; the value is not written to any configuration file. |
+| AC-056 | UX-010 | Component tests cover loading, empty and error states for each page; status badges contain text labels; the layout renders without horizontal page overflow at 375 px. |
 
 ## 18. Success Metrics
 

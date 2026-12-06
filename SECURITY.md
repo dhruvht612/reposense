@@ -253,6 +253,12 @@ Optional AI-powered insights (FR-104) are Future. If implemented:
 | SEC-013 | Path containment, symlinks | §10 | Symlink tests for config and installer |
 | SEC-014 | Dependency policy | §13 | CI audit job |
 | SEC-015 | Authorization for future writes | §14 | Review gate (ADR required) |
+| SEC-016 | Dashboard loopback-only binding | §19 | Server test asserting bound address `127.0.0.1` |
+| SEC-017 | Dashboard per-run token | §19 | API tests: missing/wrong token → 401 |
+| SEC-018 | Host/Origin validation, no CORS | §19 | API tests with rebinding `Host` and foreign `Origin` → 403 |
+| SEC-019 | Read-only API, validated parameters | §19 | API tests: paths, unknown params, invalid refs rejected; routes call only core use cases |
+| SEC-020 | Scan rate limiting | §19 | API test: concurrent/rapid `POST /api/scan` → 429 |
+| SEC-021 | CSP and static-file containment | §19 | API tests for headers and traversal attempts |
 
 ## 18. Reporting a Vulnerability
 
@@ -261,3 +267,31 @@ Please report security issues privately using GitHub's **private vulnerability r
 Include: affected version or commit, platform, reproduction steps, and impact. Maintainers aim to acknowledge reports within 7 days. There is no bug bounty.
 
 Supported versions: before 1.0, only the latest released minor version receives security fixes.
+
+## 19. Local Web Dashboard Security
+
+The dashboard ([ADR-0006](docs/decisions/0006-local-web-dashboard.md)) is the only RepoSense component that accepts network connections. It exposes repository **metadata** (branch names, commit subjects, author names, file paths and counts) and must not become a way for websites, other machines or other local users to read it, or to make RepoSense do anything beyond read-only analysis.
+
+### 19.1 Threats
+
+| Threat | Example | Mitigation |
+|---|---|---|
+| Network exposure | Server reachable from the LAN or the internet | Listens on `127.0.0.1` only; no host option (SEC-016). |
+| Cross-site request forgery | A website the user visits sends `fetch('http://127.0.0.1:4317/api/scan', {method:'POST'})` | Bearer token required on every API request; the token is not guessable and never stored in cookies, so the browser does not attach it automatically (SEC-017). Foreign `Origin` → 403 (SEC-018). |
+| DNS rebinding | `evil.example` re-resolves to 127.0.0.1 to read responses same-origin | `Host` must be `127.0.0.1:<port>`, `localhost:<port>` or `[::1]:<port>` (SEC-018). |
+| Cross-origin reads | Another site reads API responses | No CORS headers are ever sent; token required. |
+| Other local users (shared machines) | Another account connects to the port | Token is shown only in the URL fragment printed to the starting user's terminal; the fragment is never sent in requests, logs or `Referer` headers. |
+| Arbitrary filesystem or Git access | `/api/scan?path=/etc`, `?ref=--output=x` | API accepts no paths; repositories are fixed at startup and referenced by opaque ID; refs validated with the CLI's input schema and resolved with `--end-of-options`; unknown parameters rejected (SEC-019). |
+| Resource exhaustion | Scripted scan flood | One scan in flight per repository; minimum interval between scans; request body ≤ 16 KiB; request timeout (SEC-020). |
+| Script injection through repository text | Branch named `<img onerror=…>` | React escapes text by default; no `dangerouslySetInnerHTML`; strict CSP (`default-src 'self'`; no inline scripts; `frame-ancestors 'none'`) (SEC-021). |
+| Path traversal in static serving | `GET /../../package.json` | Static files come from an in-memory map of the built bundle created at startup; unknown paths return the app shell or 404 (SEC-021). |
+| Clickjacking | Dashboard framed by another site | `X-Frame-Options: DENY` and `frame-ancestors 'none'`. |
+
+### 19.2 Rules
+
+- The API is read-only. It may call only the core use cases that the CLI calls (scan, status, branches, compare, history, commit details, sessions, findings, configuration). It never offers branch deletion, merge, rebase, reset, staging, commit, push, pull or fetch.
+- The frontend never receives file contents or diffs. Commit details include file paths and line counts only.
+- Configuration shown in Settings is the effective analysis configuration. It never includes environment variables, the Git path, the token or secrets.
+- Error responses carry an error code and a short message, never stack traces. Stack traces appear only on stderr with `--debug`.
+- The server logs requests only at `debug` level, and redacts the token from those logs.
+- Ctrl+C stops the server. The token stops working when the server exits.

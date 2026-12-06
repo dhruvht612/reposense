@@ -145,6 +145,34 @@ The guard also wraps the Git runner in tests to record every invocation and asse
 | Malicious `.reposense.json` | Keys outside the allowed set; symlinked file; 10 MB file | Rejected with clear error / ignored per spec. |
 | `safe.directory` | Repository owned by another user (POSIX CI only) | Git's refusal surfaced as an error; no override. |
 
+### 4.8 Dashboard API tests
+
+Run in-process against a server started on an ephemeral loopback port, with synthetic repositories:
+
+| Test | Expectation |
+|---|---|
+| Bound address | `server.address().address` is `127.0.0.1` (AC-045). |
+| Token | Missing or wrong `Authorization` → 401 with no repository data (AC-046). |
+| Host / Origin | `Host: evil.example:<port>` → 403; `Origin: https://evil.example` → 403; no `Access-Control-Allow-Origin` on any response (AC-047). |
+| Validation | Unknown repository ID → 404; unknown query parameter, path-like value or invalid ref → 400 with `E_INVALID_INPUT` (AC-048). |
+| Rate limit | Two `POST /api/scan` in quick succession → second is 429 (AC-049). |
+| Headers and static files | CSP, `nosniff`, `no-referrer`, `DENY` on every response; `/../package.json` never returns the file (AC-050). |
+| Data parity | `/api/scan` data equals `scanRepository` output for the same repository (AC-051). |
+| Sessions | Two dashboard scans with a commit in between appear in `/api/sessions` under one `dashboard` session; the diff shows the advanced ref (AC-054). |
+| Read-only | The read-only guard fingerprint is unchanged after exercising every route (AC-032). |
+
+### 4.9 Frontend tests
+
+Vitest with jsdom and Testing Library (`web/src/**/*.test.tsx`). Fixtures live in `web/src/test/fixtures.ts`. They are clearly synthetic, and only test files import them; the app bundle never includes them.
+
+| Test | Expectation |
+|---|---|
+| Rendering | Overview renders the repository name, branch, health metrics and findings from a fixture report (AC-051). |
+| States | Every page renders loading (skeleton), empty and error states (AC-056). |
+| Branch filtering | Status filter and search produce exactly the matching branches (AC-052). |
+| Status badges | Every status badge contains a text label, not only color (UX-010). |
+| API client | Sends `Authorization` header; surfaces API error codes as error states. |
+
 ## 5. Synthetic Repository Scenarios
 
 ### 5.1 Builder
@@ -279,6 +307,7 @@ flowchart LR
     E --> F["integration and CLI tests (OS x Node matrix)"]
     F --> G["coverage and AC traceability check"]
     G --> H["npm audit (runtime deps)"]
+    E --> W["web build and frontend tests"]
     F --> I["benchmarks small and medium (Linux)"]
     J["Nightly"] --> K["large repo benchmarks and minimum Git version job"]
 ```

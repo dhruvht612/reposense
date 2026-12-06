@@ -54,10 +54,12 @@ Items marked **[VERIFY]** depend on third-party behavior that must be confirmed 
 
 Tests use a separate `tsconfig.test.json` extending the base with `"rootDir": "."` and `"include": ["src", "tests"]`.
 
+The dashboard UI (`web/`) has its own `web/tsconfig.json` (DOM libraries, `"jsx": "react-jsx"`, `"moduleResolution": "Bundler"`, `noEmit`). Vite bundles **only** `web/` into `dist/web/`; the Node code is still compiled by `tsc` alone, so the "no bundler" rule above applies to the CLI and core ([ADR-0006](docs/decisions/0006-local-web-dashboard.md)).
+
 Linting: ESLint with `typescript-eslint` (type-aware rules), including:
 
 - `@typescript-eslint/no-floating-promises`, `no-explicit-any`, `switch-exhaustiveness-check`.
-- `no-restricted-imports` enforcing the module boundaries in [ARCHITECTURE.md §3](ARCHITECTURE.md#3-module-boundaries) — in particular, `execa` may be imported only from `src/git/**`, `better-sqlite3` only from `src/storage/**`, and nothing under `src/{core,session,analyzers,git,storage,formatters,config,schemas}` may import `src/cli` or `src/integrations`.
+- `no-restricted-imports` enforcing the module boundaries in [ARCHITECTURE.md §3](ARCHITECTURE.md#3-module-boundaries) — in particular, `execa` may be imported only from `src/git/**`, `better-sqlite3` only from `src/storage/**`, nothing under `src/{core,session,analyzers,git,storage,formatters,config,schemas}` may import `src/cli`, `src/dashboard` or `src/integrations`, and `web/**` may import from `src/` only type-only imports from `src/schemas`.
 
 Formatting: Prettier with default settings.
 
@@ -79,7 +81,8 @@ Formatting: Prettier with default settings.
   "files": ["dist", "templates", "README.md", "LICENSE"],
   "engines": { "node": ">=22.12" },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "dev": "vite --config web/vite.config.ts",
+    "build": "tsc -p tsconfig.json && vite build --config web/vite.config.ts",
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -104,6 +107,14 @@ Runtime dependencies are limited to this list (NFR-012). Adding a runtime depend
 | `vitest` | dev | Unit, integration, CLI and benchmark tests; coverage via `@vitest/coverage-v8`. | tests |
 | `eslint`, `typescript-eslint`, `prettier` | dev | Lint and formatting. | — |
 | `@types/node`, `@types/better-sqlite3` | dev | Types. | — |
+| `react`, `react-dom` | dev (bundled) | Dashboard UI rendering. | `web/` |
+| `vite`, `@vitejs/plugin-react` | dev | Dashboard UI bundling and dev server. | `web/` |
+| `tailwindcss`, `@tailwindcss/vite` | dev (bundled CSS) | Dashboard styling. | `web/` |
+| `lucide-react` | dev (bundled) | Dashboard icons. | `web/` |
+| `recharts` | dev (bundled) | Dashboard charts (commit activity). | `web/` |
+| `@testing-library/react`, `@testing-library/dom`, `jsdom` | dev | Frontend component tests. | tests |
+
+Frontend packages are devDependencies: `npm run build` bundles them into static assets in `dist/web/`, so they add no runtime dependency ([ADR-0006](docs/decisions/0006-local-web-dashboard.md)).
 
 Deliberately **not** used:
 
@@ -115,6 +126,8 @@ Deliberately **not** used:
 | Logging libraries | A ~50-line stderr logger suffices. |
 | Date libraries | Durations and ISO timestamps are handled with built-ins. |
 | HTTP clients | No network access ([ADR-0003](docs/decisions/0003-local-first-architecture.md)). |
+| Fastify / Express | The dashboard API is ~15 JSON routes; `node:http` + Zod suffices without new runtime dependencies ([ADR-0006](docs/decisions/0006-local-web-dashboard.md)). |
+| shadcn/ui, Radix | No complex primitives (dialogs, menus, comboboxes) are needed; small Tailwind components instead. Revisit with an ADR if needed. |
 
 ## 5. CLI Design
 
@@ -280,6 +293,49 @@ Removes only hook entries whose command matches RepoSense's hook command, and on
 ### 6.10 `reposense hook claude-session-start` (internal)
 
 Invoked by Claude Code, not by users. Reads SessionStart JSON from stdin, scans `cwd`, records the scan, writes the hook response on stdout. Always exits 0. Options: none besides `--debug` (logs to stderr only). Specified in [docs/CLAUDE_INTEGRATION.md §4](docs/CLAUDE_INTEGRATION.md#4-sessionstart-behavior).
+
+### 6.11 `reposense dashboard`
+
+Starts the local web dashboard ([ADR-0006](docs/decisions/0006-local-web-dashboard.md), [ARCHITECTURE.md §5.1](ARCHITECTURE.md#51-local-dashboard-architecture)).
+
+```text
+reposense dashboard [paths...]
+```
+
+| Option | Description | Default |
+|---|---|---|
+| `[paths...]` | Directories inside the repositories to serve (each discovered like `--cwd`; duplicates collapse). | working directory (or `--cwd`) |
+| `--port <n>` | Port on `127.0.0.1` (0 = any free port). If the default port is busy, a free port is chosen; an explicitly requested busy port is an error (exit 2). | 4317 |
+| `--no-record` | Do not record dashboard scans. | records |
+
+Behavior:
+
+1. Discover each repository (exit 3 / 4 as for other commands). Repository IDs are random per run.
+2. Generate a 256-bit random token. Listen on `127.0.0.1:<port>`.
+3. Print `RepoSense dashboard: http://127.0.0.1:<port>/#token=<token>` to stdout and a stop hint to stderr. Does not open a browser (no process spawning outside `src/git`).
+4. Serve until SIGINT/SIGTERM; then close the server and exit 0.
+
+API (all JSON, `Authorization: Bearer <token>` required, `repo` is an opaque ID from `/api/repositories`):
+
+| Method and path | Parameters | Returns |
+|---|---|---|
+| `GET /api/health` | — | `{ status, version }` |
+| `GET /api/repositories` | — | `[{ id, name, root }]` |
+| `GET /api/repository` | `repo` | repository, HEAD, default branch, last scan time |
+| `GET /api/scan` | `repo` | latest scan report (scans once if none yet) |
+| `POST /api/scan` | `repo`; body `{ staleDays?, maxBranches?, recentCommits? }` | new scan report; 429 when rate-limited |
+| `GET /api/status` | `repo` | status report (HEAD, operation, working tree) |
+| `GET /api/branches` | `repo` | branches section of the latest scan |
+| `GET /api/compare` | `repo`, `base`, `head?` | comparison report (refs validated as for `compare`) |
+| `GET /api/commits` | `repo`, `ref?` or `all=true`, `since?`, `limit?` | history report with per-commit file counts |
+| `GET /api/commits/:oid` | `repo` | commit metadata, files and line statistics (no diff) |
+| `GET /api/changes` | `repo` | working-tree state |
+| `GET /api/findings` | `repo` | findings of the latest scan |
+| `GET /api/sessions` | `repo` | recorded scans for the worktree, grouped by session |
+| `GET /api/sessions/:id` | `repo` | one session's scans with diffs against each previous scan |
+| `GET /api/config` | `repo` | effective analysis configuration and default-branch detection |
+
+Errors use `{ "error": { "code", "message" } }` with HTTP 400 (`E_INVALID_INPUT`), 401, 403, 404 (`E_NOT_FOUND`), 405, 413, 429 (`E_RATE_LIMITED`) or 500 (`E_INTERNAL`). Security behavior: [SECURITY.md §19](SECURITY.md#19-local-web-dashboard-security).
 
 ## 7. Git Subprocess Execution
 
@@ -643,6 +699,8 @@ Single source for default values used across documents.
 | `storage.maxScansPerWorktree` | 200 | |
 | `storage.recordPaths` | `true` | dirty file paths in snapshots, capped at `workingTree.maxFiles` |
 | `baseRef` | `remote` | Provisional (OQ-12) |
+| `dashboard.port` | 4317 | loopback only |
+| `dashboard.scanMinIntervalMs` | 2,000 | minimum time between dashboard scans per repository |
 
 ## 17. Open Questions
 

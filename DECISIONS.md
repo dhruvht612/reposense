@@ -19,6 +19,7 @@ This is the index of RepoSense's architecture decisions and open technical quest
 | [0003](docs/decisions/0003-local-first-architecture.md) | Local-first architecture | Accepted | 2026-12-06 |
 | [0004](docs/decisions/0004-claude-code-first-integration.md) | Claude Code as the first integration | Accepted | 2026-12-06 |
 | [0005](docs/decisions/0005-read-only-by-default.md) | Read-only by default | Accepted | 2026-12-06 |
+| [0006](docs/decisions/0006-local-web-dashboard.md) | Local web dashboard | Accepted | 2026-12-06 |
 
 ## Established product decisions
 
@@ -38,6 +39,7 @@ Confirmed decisions from the product brief. Changing any of them requires a new 
 | Initial integration | Claude Code (SessionStart hook + `/reposense` skill) | ADR-0004 |
 | Operating model / AI dependency | Local-first; AI optional | ADR-0003 |
 | Default safety | Read-only | ADR-0005 |
+| Second interface | Local, read-only web dashboard (React + Vite UI, `node:http` API) | ADR-0006 |
 
 ## Smaller decisions made in Phase 0
 

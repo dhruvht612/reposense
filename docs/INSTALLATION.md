@@ -1,0 +1,117 @@
+# Installation
+
+> **Status: Not yet installable.** RepoSense has no code or published package yet. All methods below are **Planned** for v0.1.0 ([ROADMAP.md](../ROADMAP.md)). Commands are shown as they are intended to work.
+
+## Requirements
+
+| Requirement | Version | Check |
+|---|---|---|
+| Node.js | ≥ 22.12 (LTS lines) | `node --version` |
+| npm | bundled with Node.js | `npm --version` |
+| Git | ≥ 2.30 | `git --version` |
+| OS | Windows 10/11, macOS 13+, Linux (x64/arm64, glibc); WSL as Linux | — |
+| Build tools | Only if no `better-sqlite3` prebuilt binary exists for your platform/Node version | — |
+
+RepoSense needs no network access after installation and no API keys.
+
+## 1. Local Development Installation — Planned
+
+For contributors (see [CONTRIBUTING.md](../CONTRIBUTING.md)):
+
+```bash
+git clone https://github.com/<owner>/reposense.git
+cd reposense
+npm ci
+npm run build
+npm link            # makes the `reposense` command available globally
+reposense --version
+```
+
+To undo `npm link`: `npm unlink -g reposense`.
+
+## 2. npm Package — Planned
+
+As a project dev dependency (e.g. for scripts or CI):
+
+```bash
+npm install --save-dev reposense
+npx reposense scan --json
+```
+
+The package also exposes the core as a library (`import { scanRepository } from 'reposense'`); the library API is not considered stable before 1.0.
+
+The npm package name is unconfirmed; RepoSense may be published under a scope (e.g. `@<scope>/reposense`) with the same `reposense` command ([DECISIONS.md, OQ-13](../DECISIONS.md#open-technical-questions)).
+
+## 3. Global CLI — Planned
+
+```bash
+npm install -g reposense
+reposense --version
+reposense scan
+```
+
+Notes:
+
+- With a Node version manager (nvm, fnm, Volta), the global install belongs to the active Node version. If you switch versions, reinstall or the `reposense` command may disappear — this matters for the Claude Code hook ([TROUBLESHOOTING.md](TROUBLESHOOTING.md#claude-hook-not-executing)).
+- On Windows, npm creates `reposense.cmd` and `reposense.ps1` shims in the npm global directory, which must be on `PATH`.
+
+## 4. Claude Code Integration — Planned
+
+After the CLI is installed:
+
+```bash
+reposense install claude --dry-run   # review what will change
+reposense install claude             # user scope (all repositories)
+```
+
+or for one repository only:
+
+```bash
+cd ~/src/acme-app
+reposense install claude --scope project
+```
+
+What it does ([CLAUDE_INTEGRATION.md §7](CLAUDE_INTEGRATION.md#7-installation)):
+
+- adds a `SessionStart` hook running `reposense hook claude-session-start` to Claude Code `settings.json`, preserving all existing settings and backing up the original file;
+- installs the `/reposense` skill;
+- records what it installed so that `reposense uninstall claude` can remove exactly that.
+
+Privacy note: the hook's summary is added to your Claude Code conversation context ([SECURITY.md §15](../SECURITY.md#15-privacy-and-data-collection)).
+
+Verify: start a new Claude Code session in a Git repository; the session context should include a RepoSense summary. Then try `/reposense`.
+
+## 5. Upgrading — Planned
+
+```bash
+npm install -g reposense@latest
+```
+
+The session database is migrated automatically on first use, with a backup of the previous version ([DATA_MODEL.md §9](../DATA_MODEL.md#9-migration-strategy)). Re-run `reposense install claude` after major upgrades to refresh the skill file.
+
+## 6. Uninstalling — Planned
+
+Order matters: remove the integration before the package.
+
+```bash
+reposense uninstall claude              # and/or --scope project in each repository where installed
+npm uninstall -g reposense
+```
+
+Optionally delete stored data (session history, backups, config):
+
+| Platform | Default RepoSense home |
+|---|---|
+| Windows | `%LOCALAPPDATA%\reposense` |
+| macOS | `~/Library/Application Support/reposense` |
+| Linux / WSL | `~/.local/share/reposense` (or `$XDG_DATA_HOME/reposense`) |
+
+## 7. Verifying an Installation
+
+```bash
+reposense --version
+git --version
+reposense status --cwd /path/to/any/repo
+```
+
+If something fails, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

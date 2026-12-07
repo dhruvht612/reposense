@@ -45,7 +45,7 @@ describe('install claude', () => {
 
   it('AC-028: the skill only references commands the CLI provides', () => {
     const commands = [...SKILL_TEMPLATE.matchAll(/`reposense ([a-z-]+)/g)].map((m) => m[1]);
-    expect(new Set(commands)).toEqual(new Set(['scan', 'status', 'branches', 'compare', 'history', 'since-last-session']));
+    expect(new Set(commands)).toEqual(new Set(['scan', 'status', 'branches', 'compare', 'history', 'since-last-session', 'dashboard']));
   });
 
   it('AC-029: dry run (plan without apply) writes nothing', async () => {

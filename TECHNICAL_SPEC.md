@@ -13,7 +13,7 @@ Items marked **[VERIFY]** depend on third-party behavior that must be confirmed 
 ## 1. Supported Node.js Version Policy
 
 - RepoSense supports every Node.js **LTS** line that has not reached end-of-life on the date of a RepoSense release.
-- Minimum: **Node.js 22.12** (first 22.x with stable `require(esm)` and the `util.styleText` API used for terminal styling). Declared as `"engines": { "node": ">=22.12" }`.
+- Minimum: **Node.js 22.13** (first 22.x with `node:sqlite` unflagged, [ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md); it also has stable `require(esm)` and `util.styleText`). Declared as `"engines": { "node": ">=22.13" }`.
 - CI tests every supported LTS line. At the time of writing that is Node.js 22 and 24, plus 26 once it enters LTS **[VERIFY against the Node.js release schedule at Phase 1 start]**.
 - Dropping a Node.js line that reached end-of-life is a minor-version change and is announced in [CHANGELOG.md](CHANGELOG.md).
 - Odd-numbered (non-LTS) releases are not supported but are not blocked.
@@ -59,7 +59,7 @@ The dashboard UI (`web/`) has its own `web/tsconfig.json` (DOM libraries, `"jsx"
 Linting: ESLint with `typescript-eslint` (type-aware rules), including:
 
 - `@typescript-eslint/no-floating-promises`, `no-explicit-any`, `switch-exhaustiveness-check`.
-- `no-restricted-imports` enforcing the module boundaries in [ARCHITECTURE.md §3](ARCHITECTURE.md#3-module-boundaries) — in particular, `execa` may be imported only from `src/git/**`, `better-sqlite3` only from `src/storage/**`, nothing under `src/{core,session,analyzers,git,storage,formatters,config,schemas}` may import `src/cli`, `src/dashboard` or `src/integrations`, and `web/**` may import from `src/` only type-only imports from `src/schemas`.
+- `no-restricted-imports` enforcing the module boundaries in [ARCHITECTURE.md §3](ARCHITECTURE.md#3-module-boundaries) — in particular, `execa` may be imported only from `src/git/**`, `node:sqlite` only from `src/storage/**`, nothing under `src/{core,session,analyzers,git,storage,formatters,config,schemas}` may import `src/cli`, `src/dashboard` or `src/integrations`, and `web/**` may import from `src/` only type-only imports from `src/schemas`.
 
 Formatting: Prettier with default settings.
 
@@ -79,7 +79,7 @@ Formatting: Prettier with default settings.
   "bin": { "reposense": "dist/cli/index.js" },
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
   "files": ["dist", "templates", "README.md", "LICENSE"],
-  "engines": { "node": ">=22.12" },
+  "engines": { "node": ">=22.13" },
   "scripts": {
     "dev": "vite --config web/vite.config.ts",
     "build": "tsc -p tsconfig.json && vite build --config web/vite.config.ts",
@@ -102,13 +102,13 @@ Runtime dependencies are limited to this list (NFR-012). Adding a runtime depend
 | `commander` | runtime | Command, option and help parsing. | `src/cli` |
 | `execa` | runtime | Spawning `git` without a shell, timeouts, output limits. | `src/git` |
 | `zod` | runtime | Validation of input, config, hook stdin, and report schemas; JSON Schema export via `z.toJSONSchema` (Zod 4). | any |
-| `better-sqlite3` | runtime (native) | Session storage. | `src/storage` |
+| `node:sqlite` | Node.js built-in | Session storage ([ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md)). | `src/storage` |
 | `typescript` | dev | Compiler. | — |
 | `vitest` | dev | Unit, integration, CLI and benchmark tests; coverage via `@vitest/coverage-v8`. | tests |
 | `eslint`, `typescript-eslint`, `prettier` | dev | Lint and formatting. | — |
-| `@types/node`, `@types/better-sqlite3` | dev | Types. | — |
+| `@types/node` | dev | Types. | — |
 | `react`, `react-dom` | dev (bundled) | Dashboard UI rendering. | `web/` |
-| `vite`, `@vitejs/plugin-react` | dev | Dashboard UI bundling and dev server. | `web/` |
+| `vite`, `@vitejs/plugin-react` | dev | Dashboard UI bundling and dev server; the Claude Code plugin's single-file CLI bundle (`plugin.vite.config.ts`, [ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md)). | `web/`, build only |
 | `tailwindcss`, `@tailwindcss/vite` | dev (bundled CSS) | Dashboard styling. | `web/` |
 | `lucide-react` | dev (bundled) | Dashboard icons. | `web/` |
 | `recharts` | dev (bundled) | Dashboard charts (commit activity). | `web/` |
@@ -668,7 +668,7 @@ Techniques: batched `for-each-ref`; `%(upstream:track)`; `%(ahead-behind:<ref>)`
 | Line endings | Parsers split on `\0` or `\n` and trim a trailing `\r`. |
 | Executable lookup | Custom `PATH`/`PATHEXT` search excluding the current directory (§7.1). |
 | Process termination | Execa handles platform differences; verify on Windows that timed-out `git.exe` is terminated **[VERIFY]**. |
-| Native module | `better-sqlite3` prebuilt binaries for supported Node/OS/arch; failure degrades session features. |
+| SQLite | Built-in `node:sqlite` (Node ≥ 22.13); no native build. If it fails to load, session features degrade. |
 | Terminal | `util.styleText` respects TTY detection; Windows Terminal and modern consoles support ANSI. |
 | WSL | Supported as Linux. Scanning a Windows-filesystem repo (`/mnt/c/...`) from WSL Git, or a WSL repo from Windows Git (`\\wsl$\...`), is supported on a best-effort basis; the same repository seen from both sides gets two identities ([DECISIONS.md, OQ-06](DECISIONS.md#open-technical-questions)). |
 | Hook shell | How Claude Code runs hook commands on Windows (which shell) must be verified **[VERIFY]**; the installed command avoids shell-specific syntax. |
@@ -704,4 +704,4 @@ Single source for default values used across documents.
 
 ## 17. Open Questions
 
-Tracked in [DECISIONS.md](DECISIONS.md#open-technical-questions). Most relevant here: OQ-01 (hook protocol), OQ-06 (Windows/WSL), OQ-07 (SQLite native module), OQ-08 (large repositories), OQ-11 (hook command path), OQ-12 (base ref), OQ-13 (package name).
+Tracked in [DECISIONS.md](DECISIONS.md#open-technical-questions). Most relevant here: OQ-01 (hook protocol), OQ-06 (Windows/WSL), OQ-07 (SQLite, resolved by ADR-0007), OQ-08 (large repositories), OQ-11 (hook command path), OQ-12 (base ref), OQ-13 (package name).

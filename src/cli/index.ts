@@ -1,5 +1,6 @@
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
-import { readFileSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import { createLogger } from './logger.js';
 import { formatReport } from '../formatters/index.js';
@@ -30,15 +31,6 @@ interface GlobalOpts {
   verbose?: boolean;
   debug?: boolean;
   timeout?: string;
-}
-
-function readVersion(): string {
-  try {
-    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version?: string };
-    return pkg.version ?? TOOL_VERSION;
-  } catch {
-    return TOOL_VERSION;
-  }
 }
 
 function parseFormat(value: string): Format {
@@ -103,10 +95,12 @@ async function runAction(cmd: Command, fn: () => Promise<void>): Promise<void> {
 
 function handleError(error: unknown, format: Format, _logger: ReturnType<typeof createLogger>, debug: boolean): never {
   if (error instanceof CommanderError) {
-    const code = error.exitCode === 0 ? 0 : 2;
-    if (format === 'json' && code !== 0) process.stdout.write(fatalJson('E_USAGE', error.message));
-    else process.stderr.write(`reposense: error: ${error.message}\n`);
-    process.exit(code);
+    // --help / --version: Commander has already printed the output; exit quietly.
+    if (error.exitCode === 0) process.exit(0);
+    const message = error.message.replace(/^error: /, '');
+    if (format === 'json') process.stdout.write(fatalJson('E_USAGE', message));
+    else process.stderr.write(`reposense: error: ${message}\n`);
+    process.exit(2);
   }
   if (error instanceof RepoSenseError) {
     if (format === 'json') {
@@ -178,12 +172,13 @@ export function createProgram(): Command {
   program
     .name('reposense')
     .description('Local-first, read-only Git intelligence CLI.')
-    .version(readVersion(), '-V, --version', 'Print version.')
+    .version(TOOL_VERSION, '-V, --version', 'Print version.')
     .showHelpAfterError(false)
     .configureOutput({
       writeOut: (str) => { process.stdout.write(str); },
       writeErr: (str) => { process.stderr.write(str); },
-      outputError: (str, write) => { write(str); },
+      // handleError prints usage errors once, in the requested format.
+      outputError: () => {},
     })
     .exitOverride()
     .option('-C, --cwd <path>', 'Analyze the repository containing <path>.')
@@ -512,9 +507,15 @@ export async function main(argv = process.argv): Promise<void> {
   }
 }
 
-// Direct execution
-const isMain = process.argv[1] != null && /cli[/\\]index\.(js|ts)$/.test(process.argv[1]);
-if (isMain) {
+// Direct execution: dist/cli/index.js (npm, possibly via a bin symlink) or the plugin bundle.
+function isMain(): boolean {
+  try {
+    return process.argv[1] != null && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+if (isMain()) {
   void main();
 }
 

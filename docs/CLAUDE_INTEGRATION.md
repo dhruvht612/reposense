@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Status | **Implemented; verified on Windows only.** `install claude`, `uninstall claude` and `hook claude-session-start` exist and are tested against temporary settings files and synthetic repositories. A real Claude Code session on Windows 11 confirmed the items marked ◐ in §10. macOS, Linux and the official-docs checks are pending, so the [VERIFY] markers remain. |
+| Status | **Implemented; verified on Windows only.** Two install paths: the Claude Code plugin (§11, ADR-0008) and `install claude` / `uninstall claude` for npm installs. Both use `hook claude-session-start` and the same skill text, tested against temporary settings files and synthetic repositories. Real Claude Code sessions on Windows 11 confirmed the items marked ◐ in §10. macOS and Linux are pending. |
 | Last updated | 2026-12-07 |
-| Related | [ADR-0004](decisions/0004-claude-code-first-integration.md) · [ARCHITECTURE.md §9](../ARCHITECTURE.md#9-claude-code-integration) · [SESSION_TRACKING.md](SESSION_TRACKING.md) · [SECURITY.md §12](../SECURITY.md#12-hook-installation-security) |
+| Related | [ADR-0004](decisions/0004-claude-code-first-integration.md) · [ADR-0008](decisions/0008-claude-code-plugin-distribution.md) · [ARCHITECTURE.md §9](../ARCHITECTURE.md#9-claude-code-integration) · [SESSION_TRACKING.md](SESSION_TRACKING.md) · [SECURITY.md §12](../SECURITY.md#12-hook-installation-security) |
 
 > **Verification notice.** Claude Code's hook and skill formats are defined by Anthropic, not by RepoSense. This document describes RepoSense's *understanding* of those formats as of writing. Every statement marked **[VERIFY]** must be checked against the official Claude Code documentation (hooks, skills, settings) and a real Claude Code installation before Phase 4 is complete. The checklist is in [§10](#10-verification-checklist). If the official behavior differs, update this document first, then the code.
 
@@ -192,6 +192,7 @@ RepoSense is a read-only Git analysis CLI. Use it to understand repository state
 | What would merging this branch bring in / miss | `reposense compare <base> --format claude` |
 | Recent activity | `reposense history --since 7d --format claude` |
 | What changed since the last session | `reposense since-last-session --format claude` |
+| Visual dashboard, only when the user asks for it | `reposense dashboard` (keeps running: start it in the background and give the user the printed URL) |
 
 Use `--json` instead of `--format claude` when you need exact fields.
 
@@ -311,23 +312,49 @@ macOS and Linux sessions are still pending for every item.
 | V-14 | Windows shell; `PATH` | ✅ Command hooks run in Git Bash on Windows, or in PowerShell when Git Bash isn't installed. A hook inherits the parent environment. Exec form (`args`) needs a real `.exe`. | ◐ Win: the quoted `"node.exe" "…\index.js"` form runs. |
 | V-15 | Comments in `settings.json` | ✅ Strict JSON: comments or trailing commas are a settings error. This matches RepoSense refusing such files (exit 6). | — |
 | V-16 | Missing or failing hook command | ✅ The session continues (non-zero exits never block SessionStart); stderr is shown in a "hook failed" notice. | ☐ |
-| V-17 | Plugins as the distribution vehicle | ✅ Plugins bundle `hooks/hooks.json`, `skills/` and `bin/` and are installed through a marketplace. Open issue: no documented install/build step for native modules ([§11](#11-future-work)). | ☐ |
+| V-17 | Plugins as the distribution vehicle | ✅ `.claude-plugin/plugin.json`, `hooks/hooks.json` and `skills/` at the plugin root; installed from a marketplace and copied into a cache with no build step; dependencies are installed with `--ignore-scripts` only when `package.json` and a lockfile exist. Implemented in §11. | ◐ Win (2026-12-07, Claude Code 2.1.337, `claude -p --plugin-dir ./plugin`): the hook's context reaches the model. |
+| V-18 | `${CLAUDE_PLUGIN_ROOT}` in plugin skill `allowed-tools` | ☐ Not stated for frontmatter; documented for skill content. | ◐ Win (same session): `/reposense:reposense` ran `node "C:/…/plugin/dist/reposense.mjs" branches --format claude` under `-p` with no permission denials and no matching user rule, so the substituted prefix pre-approves it. Paths use forward slashes. |
+| V-19 | `CLAUDE_PLUGIN_OPTION_<KEY>` value format for `boolean` and `number` options | ☐ Variable names documented; value formats not. The hook accepts `false`/`0` as off and decimal integers. | ☐ Check with a real `/plugin` configuration. |
 
-## 11. Future Work
+## 11. Plugin Distribution
 
-- **Claude Code plugin distribution** (V-17). This requires a decision record before implementation. The plugin mechanism supports everything RepoSense needs (official [plugins reference](https://code.claude.com/docs/en/plugins-reference), read 2026-12-07):
+Implemented by [ADR-0008](decisions/0008-claude-code-plugin-distribution.md). The plugin installs the same hook and skill as `reposense install claude`, without npm and without editing `settings.json`.
 
-  | Piece | Plugin form |
-  |---|---|
-  | Manifest | `.claude-plugin/plugin.json`. Only `name` is required (kebab-case, e.g. `reposense`). Optional: `version`, `description`, `author`, `license`, `engines`. Check it with `claude plugin validate`. |
-  | Hook | `hooks/hooks.json`: the settings event map wrapped in `{ "hooks": { ... } }`. The command is `node "${CLAUDE_PLUGIN_ROOT}/dist/cli/index.js" hook claude-session-start`. On Windows, use `node` with a script path rather than a `.cmd` shim. |
-  | Skill | `skills/reposense/SKILL.md`, invoked as `/reposense:reposense` (plugin skills are namespaced). |
-  | CLI for the skill | A `bin/reposense` launcher: plugin `bin/` is on the Bash tool's `PATH` while the plugin is enabled, so the skill's `reposense …` commands work without `npm link`. |
-  | Persistent data | `${CLAUDE_PLUGIN_DATA}` (`~/.claude/plugins/data/<id>/`) survives updates; `${CLAUDE_PLUGIN_ROOT}` changes on every update. RepoSense's own home directory can stay where it is. |
-  | Distribution | `.claude-plugin/marketplace.json` in the GitHub repo. Users run `claude plugin marketplace add dhruvht612/reposense`, then `claude plugin install reposense@<marketplace>`; disable or remove it with `/plugin` or `claude plugin disable`. |
+```text
+.claude-plugin/marketplace.json      marketplace "reposense", one plugin: source ./plugin
+plugin/
+├── .claude-plugin/plugin.json       name, version (= package.json), userConfig, network.hosts: []
+├── .claude-plugin/icon.png          placeholder listing icon
+├── hooks/hooks.json                 SessionStart -> node "${CLAUDE_PLUGIN_ROOT}/dist/reposense.mjs" hook claude-session-start (timeout 10)
+├── skills/reposense/SKILL.md        /reposense:reposense, rendered from skill-template.ts
+├── dist/reposense.mjs               the whole CLI in one file (commander, execa, zod inlined)
+└── web/                             dashboard assets for `dashboard`
+```
 
-  **Blocker: native SQLite.** The docs describe no install or build step for plugins, so a per-platform `better-sqlite3` binary would have to be shipped, or installed some other way. The alternative is Node's built-in `node:sqlite`, which needs no native build. It works unflagged on Node 22.19 but prints an `ExperimentalWarning` to stderr. Replacing `better-sqlite3` changes a recorded decision ([TECHNICAL_SPEC.md §4](../TECHNICAL_SPEC.md#4-dependency-responsibilities)), so it needs an ADR.
+Install:
 
-  With the plugin, `install claude` / `uninstall claude` would remain for npm users. The plugin would replace them for Claude Code users.
+```text
+/plugin marketplace add dhruvht612/reposense
+/plugin install reposense@reposense
+```
+
+Claude Code 2.1.275 and later also accept the one-step form `/plugin install reposense --marketplace dhruvht612/reposense`. To try local changes: `claude --plugin-dir ./plugin`.
+
+| Concern | Plugin behavior |
+|---|---|
+| Hook | Same `hook claude-session-start` code path as the npm install (§3–§5). |
+| Skill | Same text as §6.2. Commands run `node "${CLAUDE_PLUGIN_ROOT}/dist/reposense.mjs" …`, and `allowed-tools` pre-approves exactly that prefix. |
+| Options (`/plugin` → configure) | `enabled` (default on), `budget_ms` (500–9,000, default 5,000), `max_chars` (500–10,000, default 4,000). They reach the hook as `CLAUDE_PLUGIN_OPTION_ENABLED`, `…_BUDGET_MS` and `…_MAX_CHARS`. Invalid values are ignored. When an option is unset, `~/.reposense/config.json` applies. `REPOSENSE_DISABLE=1` still turns the hook off. |
+| Storage | The same RepoSense home and database as the npm CLI (ADR-0007: `node:sqlite`, no native build). |
+| Network | None. There is no `package.json` in `plugin/`, so Claude Code runs no dependency install. |
+| `install claude` from the plugin | Refused, because the plugin already provides the hook. |
+| Both installed | Two hooks run and the context appears twice. Run `reposense uninstall claude` before you switch to the plugin. |
+| Updates | Users update when `version` changes. Release steps: bump `package.json`, `TOOL_VERSION` and `plugin.json` together, then run `npm run build:plugin`. |
+
+Rebuild after changing `src/` or `web/`: `npm run build:plugin`, then commit `plugin/`. CI fails when the committed bundle is stale. Validate with `claude plugin validate ./plugin --strict` and `claude plugin validate .` (passed with Claude Code 2.1.337 on 2026-12-07).
+
+## 12. Future Work
+
 - **Context refresh** — additional hook events (for example after a long idle period) if Claude Code offers suitable events.
 - **MCP server** — an agent-agnostic integration reusing the JSON report ([ADR-0004](decisions/0004-claude-code-first-integration.md)).
+- **Plugin directory submission** — replace the placeholder icon first; the portal keeps the first icon it receives.

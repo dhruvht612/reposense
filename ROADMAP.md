@@ -31,7 +31,7 @@ As of 2026-12-07, `main` @ `83c7987` (PRs #1–#3). There are 132 tests, and CI 
 | 1 — Git core | 🟡 Mostly done | Runner with allowlist, hardening and timeouts; parsers; repository, working-tree, branch and history analyzers; default-branch detection; findings; config; synthetic-repo builder and read-only fingerprint guard | File-overlap analyzer (FR-025). Scenario tests S-02–S-23 (only S-01 exists). The 85 % coverage target is not measured. OQ-02, OQ-03, OQ-05 and OQ-12 are not reviewed. |
 | 2 — CLI and formats | 🟡 Mostly done | `scan`, `status`, `branches`, `compare` and `history`; terminal, JSON, Markdown and Claude formats; exit codes; stderr logger | CLI and formatter tests and AC-021–AC-025. Published JSON Schema (FR-041). Terminal color (FR-040). `--help` and `--version` print a stray `reposense: error:` line. |
 | 3 — Sessions | 🟡 Partly done | SQLite storage and migrations; session identity (CLI, env, Claude); baseline selection; scan recording (`--no-record`); `since-last-session` (`--session`, `--scan`, `--record`); snake_case row mapping fixed in PR #3 | Ancestry checks so changed refs are labelled advanced or rewritten (every change is currently "rewritten"), and newly-merged detection (FR-032, FR-033). Retention and pruning (FR-035; only the config exists). AC-017–AC-020 and S-17 tests. The database check that no file contents or emails are stored. |
-| 4 — Claude Code | 🟡 Mostly done | `hook claude-session-start` (budget, sources, recording, `CLAUDE_ENV_FILE`); `/reposense` skill; `install claude` / `uninstall claude`; AC-026, AC-028, AC-029, AC-030 tests. Verified in real Claude Code on Windows (V-01, V-02, V-03, V-05, V-07, V-10, V-12, V-13, V-14) | Test for slow Git giving partial output within budget + 500 ms (AC-027). Real-installation checks on macOS and Linux. `resume`, `compact` and user scope. The official-docs check and resolving the [VERIFY] markers. |
+| 4 — Claude Code | 🟡 Mostly done | `hook claude-session-start` (budget, sources, recording, `CLAUDE_ENV_FILE`); `/reposense` skill; `install claude` / `uninstall claude`; Claude Code plugin with marketplace and userConfig (ADR-0008, verified with `claude -p --plugin-dir` on Windows); AC-026, AC-028, AC-029, AC-030 tests. Verified in real Claude Code on Windows (V-01, V-02, V-03, V-05, V-07, V-10, V-12, V-13, V-14) | Test for slow Git giving partial output within budget + 500 ms (AC-027). Real-installation checks on macOS and Linux. `resume`, `compact` and user scope. The official-docs check and resolving the [VERIFY] markers. |
 | Dashboard (ADR-0006) | 🟡 MVP shipped | `reposense dashboard`: loopback server, token auth, read-only APIs, React UI | API tests ([TESTING.md §4.8](TESTING.md#48-dashboard-api-tests)) and frontend tests (§4.9); AC-045–AC-056. |
 | 5 — Release | ⬜ Not started | — | All of Phase 5 below. |
 
@@ -129,7 +129,7 @@ As of 2026-12-07, `main` @ `83c7987` (PRs #1–#3). There are 132 tests, and CI 
 | Recording in `scan` (`--no-record`) | FR-030 |
 | Session diff and `since-last-session` command | FR-032–FR-034 |
 | Retention | FR-035 |
-| Graceful degradation when the native module or database fails | FR-034, OQ-07 |
+| Graceful degradation when `node:sqlite` or the database fails | FR-034, OQ-07 |
 
 **Dependencies:** Phase 1 (snapshots come from reports), Phase 2 (command surface).
 
@@ -204,13 +204,13 @@ Ordered by current priority. Each requires PRD updates and, where noted, an ADR 
 | F8 — Conflict prediction | Merge simulation | FR-026, OQ-10 | ADR on object writes |
 | F9 — AI-powered insights | Optional summaries via a configured provider | FR-104 | ADR amending ADR-0003; [SECURITY.md §16](SECURITY.md#16-future-ai-provider-data-handling) |
 | F10 — Repository health analytics | Trends over stored scans (staleness, churn, divergence) | FR-105 | Retention policy review |
-| F11 — Claude Code plugin packaging / MCP server | Alternative distribution and agent-agnostic access | — | [docs/CLAUDE_INTEGRATION.md §11](docs/CLAUDE_INTEGRATION.md#11-future-work) |
+| F11 — MCP server | Agent-agnostic access (plugin packaging shipped early: [ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md)) | — | [docs/CLAUDE_INTEGRATION.md §12](docs/CLAUDE_INTEGRATION.md#12-future-work) |
 
 ## Recommended Next Step
 
 Close the gaps before starting Phase 5, in this order:
 
-1. **Quick fix:** remove the stray `reposense: error:` line after `--help` and `--version`.
+1. ~~**Quick fix:** remove the stray `reposense: error:` line after `--help` and `--version`.~~ Done 2026-12-07.
 2. **Phase 3 correctness:** add Git ancestry checks in `src/session/record.ts`, so changed refs are labelled advanced, rewritten or newly merged (FR-032, FR-033). Then add retention (FR-035) and the AC-017–AC-020 and S-17 tests.
 3. **Phase 4:** add the AC-027 budget test (slow Git). Repeat the real Claude Code checks on macOS and Linux.
 4. **Test coverage:** CLI and formatter tests (AC-021–AC-025), scenarios S-02–S-23, and dashboard API tests (AC-045–AC-056).

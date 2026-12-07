@@ -43,3 +43,12 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Claude Code installs plugins without building them, so plugin/ is committed (ADR-0008).
+      # Rebuild it and fail if the committed bundle or dashboard assets are stale.
+      - name: Plugin bundle is up to date
+        if: runner.os == 'Linux'
+        run: |
+          npm run build:plugin
+          git status --porcelain -- plugin
+          test -z "$(git status --porcelain -- plugin)"
+

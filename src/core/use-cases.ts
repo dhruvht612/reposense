@@ -1,6 +1,5 @@
 // Use cases shared by every interface (CLI, dashboard, future integrations). They orchestrate
 // analyzers into validated reports and never format output or touch storage (ARCHITECTURE.md §4).
-import { readFileSync } from 'node:fs';
 import {
   analyzeBranches as analyzeBranchList,
   analyzeRemoteOnly,
@@ -50,14 +49,11 @@ import {
 } from '../schemas/report.js';
 import { deriveFindings, shortRef } from './findings.js';
 
-export const TOOL_VERSION: string = (() => {
-  try {
-    const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version?: string };
-    return pkg.version ?? '0.0.0';
-  } catch {
-    return '0.0.0';
-  }
-})();
+/**
+ * A constant rather than a read of package.json: the plugin bundle (ADR-0008) has no package.json
+ * beside it. tests/integration/plugin.test.ts keeps it equal to package.json and the plugin manifest.
+ */
+export const TOOL_VERSION = '0.1.0-dev';
 
 export interface RepoContext {
   repo: RepoHandle;

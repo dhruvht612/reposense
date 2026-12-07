@@ -165,11 +165,11 @@ Suggested checks
 | Technology | Purpose |
 |---|---|
 | TypeScript | Core implementation |
-| Node.js (≥ 22.12, LTS) | Runtime |
+| Node.js (≥ 22.13, LTS) | Runtime |
 | Commander.js | CLI framework |
 | Execa | Git subprocess execution (no shell) |
 | Zod | Validation and report schemas |
-| SQLite via better-sqlite3 | Local session storage |
+| SQLite via built-in `node:sqlite` | Local session storage |
 | `node:util` `styleText` | Terminal colors (replaces Chalk from earlier drafts) |
 | Vitest | Automated testing |
 | Git CLI (≥ 2.30) | Source of truth for all repository data |
@@ -204,7 +204,7 @@ reposense/
 
 ## Installation
 
-No npm package is published yet. Run it from source (requires Node.js ≥ 22.12 and Git ≥ 2.30):
+No npm package is published yet. Run it from source (requires Node.js ≥ 22.13 and Git ≥ 2.30):
 
 ```bash
 git clone https://github.com/dhruvht612/reposense.git
@@ -222,7 +222,22 @@ Once published, it will be `npm install -g reposense` (package name to be confir
 
 ## Claude Code Integration
 
-Install with `reposense install claude` (user scope) or `reposense install claude --scope project`. Add `--dry-run` to preview, and remove it with `reposense uninstall claude`. Verified in a real Claude Code session on Windows; macOS and Linux checks are still pending.
+**As a Claude Code plugin** (no npm install, Node.js ≥ 22.13 on `PATH`). Run these in Claude Code:
+
+```text
+/plugin marketplace add dhruvht612/reposense
+/plugin install reposense@reposense
+```
+
+Claude Code 2.1.275 or later also accepts the one-step form:
+
+```text
+/plugin install reposense --marketplace dhruvht612/reposense
+```
+
+The plugin's skill is `/reposense:reposense`. Configure it, or turn the session-start context off, from `/plugin` ([ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md)).
+
+**From an npm or source install:** use `reposense install claude` (user scope) or `reposense install claude --scope project`. Don't use both methods, or the context appears twice. Add `--dry-run` to preview, and remove it with `reposense uninstall claude`. Verified in a real Claude Code session on Windows; macOS and Linux checks are still pending.
 
 **1. Automatic startup scanning** — a `SessionStart` hook analyzes the repository and adds a concise, clearly delimited report to Claude's context.
 
@@ -255,7 +270,7 @@ Details, protocol notes and items pending verification: [docs/CLAUDE_INTEGRATION
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
 | [docs/USER_GUIDE.md](docs/USER_GUIDE.md) | How to use RepoSense |
 | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) | Every command and option |
-| [docs/CLAUDE_INTEGRATION.md](docs/CLAUDE_INTEGRATION.md) | Claude Code hook and skill |
+| [docs/CLAUDE_INTEGRATION.md](docs/CLAUDE_INTEGRATION.md) | Claude Code plugin, hook and skill |
 | [docs/BRANCH_ANALYSIS.md](docs/BRANCH_ANALYSIS.md) | Exact branch semantics |
 | [docs/SESSION_TRACKING.md](docs/SESSION_TRACKING.md) | Sessions, baselines, comparisons |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Installation methods |

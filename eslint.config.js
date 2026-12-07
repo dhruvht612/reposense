@@ -68,12 +68,12 @@ const forbiddenExeca = {
   message: 'Only src/git/** may import execa (ARCHITECTURE.md §3).',
 };
 const forbiddenSqlite = {
-  name: 'better-sqlite3',
-  message: 'Only src/storage/** may import better-sqlite3 (ARCHITECTURE.md §3).',
+  name: 'node:sqlite',
+  message: 'Only src/storage/** may import node:sqlite (ARCHITECTURE.md §3, ADR-0007).',
 };
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'web/**'] },
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'web/**', 'plugin/dist/**', 'plugin/web/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -128,7 +128,7 @@ export default tseslint.config(
       ],
     },
   },
-  // src/storage is the only module allowed to import better-sqlite3.
+  // src/storage is the only module allowed to import node:sqlite.
   {
     files: ['src/storage/**/*.ts'],
     rules: {

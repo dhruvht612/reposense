@@ -10,7 +10,7 @@ const SUFFIX = /^(.*?)((?:[~^][0-9]{0,4})*)$/;
 /** Rules equivalent to `git check-ref-format --allow-onelevel` (git-check-ref-format(1)). */
 function isValidRefName(name: string): boolean {
   if (name === '' || name === '@') return name === '@';
-  if (/[\s~^:?*[\]/.test(name)) return false;
+  if (/[\s~^:?*[\\]/.test(name)) return false;
   if (name.includes('..') || name.includes('@{') || name.includes('//')) return false;
   if (name.startsWith('/') || name.endsWith('/') || name.endsWith('.')) return false;
   return name.split('/').every((part) => part !== '' && !part.startsWith('.') && !part.endsWith('.lock'));

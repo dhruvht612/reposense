@@ -20,6 +20,7 @@ This is the index of RepoSense's architecture decisions and open technical quest
 | [0004](docs/decisions/0004-claude-code-first-integration.md) | Claude Code as the first integration | Accepted | 2026-12-06 |
 | [0005](docs/decisions/0005-read-only-by-default.md) | Read-only by default | Accepted | 2026-12-06 |
 | [0006](docs/decisions/0006-local-web-dashboard.md) | Local web dashboard | Accepted | 2026-12-06 |
+| [0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md) | Built-in `node:sqlite` instead of `better-sqlite3` | **Proposed** | 2026-12-07 |
 
 ## Established product decisions
 
@@ -108,6 +109,7 @@ Each question has a recommended approach. **Provisional** means the MVP implemen
 
 - **Problem:** `better-sqlite3` is a native module; prebuilt binaries may lag new Node.js releases or be missing for some platforms, and a build fallback needs a compiler. Migrations must be safe with concurrent sessions.
 - **Approaches:** `better-sqlite3` (decided); built-in `node:sqlite` (availability and stability per Node line **[VERIFY]**); JSON files.
+- **Evidence (2026-12-07):** on Node v22.19.0, `node:sqlite` loads without a flag and supports every feature `src/storage` uses. The differences: no transaction helper, no `.pragma()` method, extra named-parameter keys rejected, and an `ExperimentalWarning` on stderr. Claude Code plugins have no install step for native modules. [ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md) proposes switching.
 - **Recommendation:** keep `better-sqlite3` (established decision). Load it lazily so analysis never depends on it; degrade gracefully when it fails to load. Use forward-only, transactional migrations with backups ([DATA_MODEL.md §9](DATA_MODEL.md#9-migration-strategy)). Re-evaluate `node:sqlite` once it is stable in all supported LTS lines; switching requires an ADR.
 - **Status:** Provisional.
 

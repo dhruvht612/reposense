@@ -22,6 +22,7 @@ import { analyzeWorkingTree } from '../analyzers/working-tree.js';
 import { applyRepositoryConfig, loadUserConfig, resolveHome } from '../config/config.js';
 import { GitRunner } from '../git/runner.js';
 import { syncFrom } from '../git/parsers.js';
+import { recordScan } from '../session/record.js';
 import type { EffectiveConfig, UserConfig } from '../schemas/config.js';
 import { RepoSenseError } from '../schemas/errors.js';
 import { RefInputSchema, type BranchSort } from '../schemas/input.js';
@@ -31,6 +32,7 @@ import {
   HistoryReportSchema,
   SCHEMA_VERSION,
   ScanReportSchema,
+  SessionReportSchema,
   StatusReportSchema,
   type BranchesReport,
   type Commit,
@@ -43,6 +45,7 @@ import {
   type RemoteInfo,
   type ScanError,
   type ScanReport,
+  type SessionReport,
   type StatusReport,
 } from '../schemas/report.js';
 import { deriveFindings, shortRef } from './findings.js';
@@ -156,6 +159,18 @@ async function loadBasics(ctx: RepoContext, errors: ScanError[], head: HeadInfo)
 
 export interface ScanOptions {
   untracked?: 'normal' | 'no';
+}
+
+/** Current OID of the default comparison ref, used to compare default-branch progress. */
+async function comparisonOid(ctx: RepoContext, report: ScanReport): Promise<string | null> {
+  const ref = report.defaultBranch.comparisonRef;
+  if (!ref) return null;
+  try {
+    const res = await ctx.repo.git.run(ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`]);
+    return res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Full repository report (FR-001 - FR-025, TECHNICAL_SPEC.md §6.1). No session data. */
@@ -422,6 +437,51 @@ export async function getHistory(ctx: RepoContext, options: HistoryOptions = {})
       total,
       truncated: total > commits.length,
     },
+  });
+}
+
+export interface SinceLastSessionOptions extends ScanOptions {
+  /** Explicit baseline overrides (CLI --session / --scan). */
+  sessionId?: string;
+  scanId?: string;
+  /** Persist the current state after comparing it (CLI --record). */
+  record?: boolean;
+}
+
+/**
+ * Changes since the previous recorded scan (FR-032 - FR-034, docs/SESSION_TRACKING.md §6).
+ * The current state is compared read-only unless `record` is true.
+ */
+export async function getSinceLastSession(
+  ctx: RepoContext,
+  options: SinceLastSessionOptions = {},
+): Promise<SessionReport> {
+  const report = await scanRepository(ctx, {
+    ...(options.untracked ? { untracked: options.untracked } : {}),
+  });
+  const recorded = await recordScan({
+    report,
+    config: ctx.config,
+    home: ctx.home,
+    trigger: 'cli-since-last-session',
+    sessionSource: 'cli',
+    persist: options.record ?? false,
+    ...(options.scanId ? { baselineScanId: options.scanId } : {}),
+    ...(options.sessionId ? { baselineSessionId: options.sessionId } : {}),
+    defaultComparisonOid: await comparisonOid(ctx, report),
+  });
+  if (recorded.session.status === 'unavailable') {
+    throw new RepoSenseError(
+      'E_STORAGE_UNAVAILABLE',
+      recorded.session.notes?.[0] ?? 'session storage unavailable',
+      { hint: 'check permissions for REPOSENSE_HOME or delete the database file to reset local history' },
+    );
+  }
+  return SessionReportSchema.parse({
+    ...report,
+    command: 'since-last-session',
+    ...(recorded.scanId ? { scanId: recorded.scanId } : {}),
+    session: recorded.session,
   });
 }
 

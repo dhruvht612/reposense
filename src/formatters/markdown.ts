@@ -1,6 +1,6 @@
 import type { Report, Finding, WorkingTree, FileChange, Commit } from '../schemas/report.js';
-import { escapeMarkdown, redact, sanitize, stripUrlCredentials, truncate } from '../schemas/text.js';
-import { freshnessPhrase, agePhrase } from '../core/findings.js';
+import { escapeMarkdown, redact, sanitize } from '../schemas/text.js';
+import { agePhrase } from '../core/findings.js';
 
 function s(value: string | null | undefined): string {
   return sanitize(redact(value ?? ''));
@@ -16,18 +16,6 @@ function pathMd(value: string): string {
 
 function fmtNum(n: number | null | undefined): string {
   return n == null ? '?' : String(n);
-}
-
-function lineStats(changes: readonly FileChange[] | undefined): string {
-  if (!changes || changes.length === 0) return '';
-  let ins = 0;
-  let del = 0;
-  let known = false;
-  for (const c of changes) {
-    if (c.insertions != null) { ins += c.insertions; known = true; }
-    if (c.deletions != null) { del += c.deletions; known = true; }
-  }
-  return known ? ` +${ins} -${del}` : '';
 }
 
 function workingTreeSummary(wt: WorkingTree): string {

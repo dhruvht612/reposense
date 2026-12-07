@@ -6,7 +6,7 @@ RepoSense is a local-first Git intelligence tool that analyzes your repository's
 
 Designed for developers working with AI coding agents, RepoSense provides repository context before you start coding, helping you understand what's changed, what's out of sync, and what needs attention.
 
-> **Project status: pre-implementation.** The documentation foundation (Phase 0) is complete. **No features are implemented yet**; everything below describes the planned v0.1.0. See [ROADMAP.md](ROADMAP.md).
+> **Project status: early implementation.** Phases 1–3 plus a local web dashboard MVP are in progress: the Git intelligence core, CLI, session tracking, and a loopback dashboard are implemented in `src/`. A project-level `/reposense` Claude skill and an internal `hook claude-session-start` command are available; the full Claude installer/uninstaller and published package are not ready yet. See [ROADMAP.md](ROADMAP.md).
 
 ---
 
@@ -208,7 +208,7 @@ reposense scan
 reposense install claude
 ```
 
-Development setup: [CONTRIBUTING.md](CONTRIBUTING.md). Details: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+**Trying the current implementation:** the CLI and analyzers live in `src/` and are exercised by `npm run typecheck` and `npm test`; both run against synthetic repositories and need no network. A packaged binary and the web dashboard are not ready yet. Development setup: [CONTRIBUTING.md](CONTRIBUTING.md). Details: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ---
 
@@ -298,3 +298,4 @@ MIT License — see [LICENSE](LICENSE).
 **RepoSense**
 
 *Understand your repository. Stay in sync. Code with confidence.*
+

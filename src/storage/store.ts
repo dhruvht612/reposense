@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { RepoSenseError } from '../schemas/errors.js';
-import type { Finding, ScanReport, SessionSection } from '../schemas/report.js';
+import type { Finding, ScanReport } from '../schemas/report.js';
 import { newId } from './db.js';
 
 export type SessionSource = 'cli' | 'claude' | 'env' | 'dashboard';
@@ -353,7 +353,11 @@ export interface BaselineOptions {
 export function selectBaselineScan(db: Database.Database, options: BaselineOptions): DbScan | null {
   if (options.scanId) {
     const scan = getScanById(db, options.scanId);
-    if (!scan) return null;
+    if (!scan) {
+      throw new RepoSenseError('E_INVALID_INPUT', `unknown scan id '${options.scanId}'`, {
+        hint: 'omit --scan to use the latest recorded scan, or pass an id shown by a recorded scan',
+      });
+    }
     // Must belong to the same repository as the worktree; easiest is to ensure worktree matches repo.
     const worktree = db.prepare('SELECT repository_id FROM worktrees WHERE id = ?').get(scan.worktreeId) as
       | { repository_id: string }
@@ -369,7 +373,12 @@ export function selectBaselineScan(db: Database.Database, options: BaselineOptio
         `SELECT * FROM scans WHERE session_id = ? AND worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
       )
       .get(options.sessionId, options.worktreeId) as DbScan | undefined;
-    return row ?? null;
+    if (!row) {
+      throw new RepoSenseError('E_INVALID_INPUT', `no scans found for session '${options.sessionId}'`, {
+        hint: 'omit --session to use the latest recorded scan for this worktree',
+      });
+    }
+    return row;
   }
 
   const currentSessionId = options.currentSessionId ?? null;

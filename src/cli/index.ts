@@ -14,9 +14,12 @@ import {
 } from '../core/use-cases.js';
 import { RepoSenseError } from '../schemas/errors.js';
 import { SCHEMA_VERSION } from '../schemas/report.js';
+import type { ScanReport, SessionReport } from '../schemas/report.js';
 import { FormatSchema, BranchSortSchema, WhenSchema, intInRange, RefInputSchema } from '../schemas/input.js';
 import type { Format } from '../schemas/input.js';
 import type { UserConfig } from '../schemas/config.js';
+import { recordScan } from '../session/record.js';
+import { startDashboard } from '../dashboard/index.js';
 
 interface GlobalOpts {
   cwd?: string;
@@ -71,7 +74,6 @@ function resolveFormat(opts: GlobalOpts): Format {
 }
 
 function getGlobals(cmd: Command): GlobalOpts {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
   return cmd.optsWithGlobals() as GlobalOpts;
 }
 
@@ -139,10 +141,36 @@ async function withRepo<T>(cmd: Command, fn: (ctx: Awaited<ReturnType<typeof ope
 }
 
 function writeReport(format: Format, report: unknown, claudeMaxChars: number | undefined): void {
-  // report is typed by callers; runtime shape is validated by use-case schemas.
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
   const r = report as import('../schemas/report.js').Report;
   process.stdout.write(formatReport(r, format, claudeMaxChars === undefined ? {} : { claudeMaxChars }));
+}
+
+async function maybeRecord(report: ScanReport, ctx: Awaited<ReturnType<typeof openRepository>>, trigger: 'cli-scan' | 'cli-since-last-session' | 'dashboard-scan', explicitNoRecord: boolean): Promise<ScanReport> {
+  const disabled = explicitNoRecord || !ctx.config.scan.record || process.env.REPOSENSE_NO_RECORD === '1';
+  if (disabled) return report;
+  try {
+    let defaultComparisonOid: string | null = null;
+    const cmpRef = report.defaultBranch.comparisonRef;
+    if (cmpRef) {
+      const res = await ctx.repo.git.run(ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${cmpRef}^{commit}`]);
+      defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
+    }
+    const recorded = await recordScan({
+      report,
+      config: ctx.config,
+      home: ctx.home,
+      trigger,
+      sessionSource: process.env.REPOSENSE_SESSION_ID ? 'env' : 'cli',
+      externalSessionId: process.env.REPOSENSE_SESSION_ID ?? null,
+      defaultComparisonOid,
+      onWarn: (m) => { process.stderr.write(`reposense: warn: ${m}\n`); },
+    });
+    return { ...report, ...(recorded.scanId ? { scanId: recorded.scanId } : {}), session: recorded.session };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`reposense: warn: session storage unavailable: ${message}\n`);
+    return { ...report, session: { status: 'unavailable', notes: [message] } };
+  }
 }
 
 export function createProgram(): Command {
@@ -170,7 +198,7 @@ export function createProgram(): Command {
   program
     .command('scan')
     .description('Full repository report.')
-    .option('--no-record', 'Do not record this scan (storage not implemented yet).')
+    .option('--no-record', 'Do not record this scan.')
     .option('--max-branches <n>', 'Branch analysis cap (1-1000).', parseIntOpt('--max-branches', 1, 1000))
     .option('--recent <n>', 'Recent commits to include (0-200).', parseIntOpt('--recent', 0, 200))
     .option('--stale-days <n>', 'Staleness threshold (1-3650).', parseIntOpt('--stale-days', 1, 3650))
@@ -179,17 +207,14 @@ export function createProgram(): Command {
       await runAction(this, async () => {
         const opts = getGlobals(this);
         const format = resolveFormat(opts);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const local = this.opts() as { record?: boolean; maxBranches?: number; recent?: number; staleDays?: number; untracked?: boolean };
-        if (local.record === false) {
-          process.env.REPOSENSE_NO_RECORD = process.env.REPOSENSE_NO_RECORD ?? '1';
-        }
+              const local = this.opts() as { record?: boolean; maxBranches?: number; recent?: number; staleDays?: number; untracked?: boolean };
         const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
           ctx.config.branches.maxBranches = local.maxBranches ?? ctx.config.branches.maxBranches;
           ctx.config.branches.staleDays = local.staleDays ?? ctx.config.branches.staleDays;
           ctx.config.scan.recentCommits = local.recent ?? ctx.config.scan.recentCommits;
           if (local.untracked === false) ctx.config.workingTree.untracked = 'no';
-          const report = await scanRepository(ctx, { untracked: ctx.config.workingTree.untracked });
+          const base = await scanRepository(ctx, { untracked: ctx.config.workingTree.untracked });
+          const report = await maybeRecord(base, ctx, 'cli-scan', local.record === false);
           return { report, claudeMaxChars: ctx.config.claude.maxChars };
         });
         writeReport(format, report, claudeMaxChars);
@@ -205,8 +230,7 @@ export function createProgram(): Command {
       await runAction(this, async () => {
         const opts = getGlobals(this);
         const format = resolveFormat(opts);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const local = this.opts() as { untracked?: boolean; maxFiles?: number };
+              const local = this.opts() as { untracked?: boolean; maxFiles?: number };
         const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
           if (local.untracked === false) ctx.config.workingTree.untracked = 'no';
           if (local.maxFiles !== undefined) ctx.config.workingTree.maxFiles = local.maxFiles;
@@ -232,8 +256,7 @@ export function createProgram(): Command {
       await runAction(this, async () => {
         const opts = getGlobals(this);
         const format = resolveFormat(opts);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const local = this.opts() as { maxBranches?: number; staleDays?: number; remote?: boolean; sort?: 'recent' | 'name' | 'behind' };
+              const local = this.opts() as { maxBranches?: number; staleDays?: number; remote?: boolean; sort?: 'recent' | 'name' | 'behind' };
         const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
           if (local.maxBranches !== undefined) ctx.config.branches.maxBranches = local.maxBranches;
           if (local.staleDays !== undefined) ctx.config.branches.staleDays = local.staleDays;
@@ -255,8 +278,7 @@ export function createProgram(): Command {
       await runAction(this, async () => {
         const opts = getGlobals(this);
         const format = resolveFormat(opts);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const local = this.opts() as { maxCommits?: number; files?: boolean };
+              const local = this.opts() as { maxCommits?: number; files?: boolean };
         const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
           const report = await compareRefs(ctx, base, head ?? 'HEAD', { maxCommits: local.maxCommits ?? 50, files: local.files !== false });
           return { report, claudeMaxChars: ctx.config.claude.maxChars };
@@ -278,8 +300,7 @@ export function createProgram(): Command {
       await runAction(this, async () => {
         const opts = getGlobals(this);
         const format = resolveFormat(opts);
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-        const local = this.opts() as { since?: Date; until?: Date; ref?: string; all?: boolean; maxCount?: number; stat?: boolean };
+              const local = this.opts() as { since?: Date; until?: Date; ref?: string; all?: boolean; maxCount?: number; stat?: boolean };
         if (local.ref && local.all) {
           throw new RepoSenseError('E_USAGE', '--ref and --all are mutually exclusive');
         }
@@ -300,33 +321,107 @@ export function createProgram(): Command {
 
   program
     .command('since-last-session')
-    .description('Changes since the previous session (requires session storage).')
-    .option('--session <id>', 'Use a specific session baseline (not implemented).')
-    .option('--scan <id>', 'Use a specific scan baseline (not implemented).')
-    .option('--record', 'Record current state (not implemented).')
+    .description('Compare the current repository state to the previous recorded session.')
+    .option('--session <id>', 'Use a specific session baseline.')
+    .option('--scan <id>', 'Use a specific scan baseline.')
+    .option('--record', 'Record the current state as a scan after comparing.')
+    .option('--max-branches <n>', 'Branch analysis cap (1-1000).', parseIntOpt('--max-branches', 1, 1000))
     .action(async function (this: Command) {
       await runAction(this, async () => {
-        throw new RepoSenseError(
-          'E_STORAGE_UNAVAILABLE',
-          'session storage is not available in this build',
-          { hint: 'run `reposense scan` for a full report; session tracking will be available when storage is implemented' },
-        );
+        const opts = getGlobals(this);
+        const format = resolveFormat(opts);
+              const local = this.opts() as { session?: string; scan?: string; record?: boolean; maxBranches?: number };
+        if (local.session && local.scan) throw new RepoSenseError('E_USAGE', '--session and --scan are mutually exclusive');
+        const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
+          if (local.maxBranches !== undefined) ctx.config.branches.maxBranches = local.maxBranches;
+          const base = await scanRepository(ctx);
+          const persisted = local.record === true && ctx.config.scan.record && process.env.REPOSENSE_NO_RECORD !== '1';
+          let session: SessionReport['session'];
+          let scanId: string | undefined;
+          try {
+            let defaultComparisonOid: string | null = null;
+            const cmpRef = base.defaultBranch.comparisonRef;
+            if (cmpRef) {
+              const res = await ctx.repo.git.run(ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${cmpRef}^{commit}`]);
+              defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
+            }
+            const result = await recordScan({
+              report: base,
+              config: ctx.config,
+              home: ctx.home,
+              trigger: 'cli-since-last-session',
+              sessionSource: process.env.REPOSENSE_SESSION_ID ? 'env' : 'cli',
+              externalSessionId: process.env.REPOSENSE_SESSION_ID ?? null,
+              defaultComparisonOid,
+              persist: persisted,
+              baselineScanId: local.scan ?? null,
+              baselineSessionId: local.session ?? null,
+              onWarn: (m) => { process.stderr.write(`reposense: warn: ${m}\n`); },
+            });
+            session = result.session;
+            scanId = result.scanId;
+          } catch (error) {
+            if (error instanceof RepoSenseError && (error.code === 'E_INVALID_INPUT' || error.code === 'E_STORAGE_UNAVAILABLE')) throw error;
+            const message = error instanceof Error ? error.message : String(error);
+            session = { status: 'unavailable', notes: [message] };
+          }
+          const { session: _baseSession, scanId: _baseScanId, ...rest } = base;
+          void _baseSession;
+          void _baseScanId;
+          const out: SessionReport = {
+            ...rest,
+            command: 'since-last-session',
+            ...(scanId ? { scanId } : {}),
+            session,
+            findings: base.findings,
+          };
+          return { report: out, claudeMaxChars: ctx.config.claude.maxChars };
+        });
+        writeReport(format, report, claudeMaxChars);
       });
     });
 
-  // Internal hook command placeholder: always exits 0 (FR-055). Full behavior in later phase.
+  program
+    .command('dashboard')
+    .description('Start local web dashboard (loopback only).')
+    .argument('[paths...]', 'Repository paths to serve (default: cwd)')
+    .option('--port <n>', 'Port on 127.0.0.1 (0 = free port).', parseIntOpt('--port', 0, 65535))
+    .option('--no-record', 'Do not record dashboard scans.')
+    .action(async function (this: Command, paths: string[]) {
+      await runAction(this, async () => {
+        const opts = getGlobals(this);
+              const local = this.opts() as { port?: number; record?: boolean };
+        const cwdPaths = paths.length > 0 ? paths : [opts.cwd ?? process.cwd()];
+        const dash = await startDashboard({ cwdPaths, port: local.port ?? 4317, record: local.record !== false, env: process.env });
+        process.stdout.write(`RepoSense dashboard: ${dash.url}\n`);
+        process.stderr.write('Press Ctrl+C to stop.\n');
+        await new Promise<void>((resolve) => {
+          const done = () => { void dash.close().finally(resolve); };
+          process.once('SIGINT', done);
+          process.once('SIGTERM', done);
+        });
+      });
+    });
+
+  // Internal hook command. Must always exit 0 (FR-055 / hook safety).
   const hook = program.command('hook').description('Internal hook entry points.');
   hook
     .command('claude-session-start')
     .description('Internal: Claude Code SessionStart hook.')
     .allowUnknownOption(true)
     .allowExcessArguments(true)
-    .action(async () => {
+    .option('--debug', 'Debug logs to stderr.')
+    .action(async function (this: Command) {
+      const { runClaudeSessionStartHook } = await import('../integrations/claude/hook.js');
+      const opts = this.opts() as { debug?: boolean };
+      await runClaudeSessionStartHook(opts.debug ? ['--debug'] : [], process.env);
       process.exit(0);
     });
 
   return program;
 }
+
+
 
 export async function main(argv = process.argv): Promise<void> {
   const program = createProgram();
@@ -344,3 +439,7 @@ const isMain = process.argv[1] != null && /cli[/\\]index\.(js|ts)$/.test(process
 if (isMain) {
   void main();
 }
+
+
+
+

@@ -20,11 +20,18 @@ function refMap(refs: Array<{ refName: string; oid: string }>): Map<string, stri
   return m;
 }
 
+/**
+ * Compares the current state with the previous recorded snapshot (SESSION_TRACKING.md §6).
+ *
+ * This function is deliberately Git-free so it stays a pure module. Callers that want exact
+ * advanced/rewritten classification must add ancestry checks in `record.ts`; until then every
+ * ref whose tip changed is reported conservatively as rewritten with an unknown commit count.
+ */
 export function computeSessionSection(input: SessionDiffInput): SessionSection {
   if (!input.baseline) {
     return {
       status: 'no-baseline',
-      notes: ['No previous session recorded for this worktree.'],
+      notes: ['No previous session recorded for this worktree. Run `reposense scan` to record one.'],
     };
   }
 
@@ -40,14 +47,14 @@ export function computeSessionSection(input: SessionDiffInput): SessionSection {
   }
   for (const [ref, oid] of beforeRefs) {
     if (!afterRefs.has(ref)) {
-      // merged-into-default detection requires git ancestry; record.ts may enrich. Default false.
+      // "merged into default" needs Git ancestry, which this pure module does not run.
       deleted.push({ ref, oid, merged: false });
     }
   }
   for (const [ref, from] of beforeRefs) {
     const to = afterRefs.get(ref);
     if (!to || to === from) continue;
-    // Without git ancestry checks we cannot prove fast-forward; classify conservatively.
+    // Without Git ancestry we cannot prove a fast-forward, so classify conservatively.
     rewritten.push({ ref, from, to, newCommits: null });
   }
 
@@ -71,7 +78,9 @@ export function computeSessionSection(input: SessionDiffInput): SessionSection {
   const notes: string[] = [];
   if (input.clockSkew) notes.push('Baseline scan timestamp is in the future relative to this run; clock skew suspected.');
   if (!input.pathsAvailable) notes.push('Dirty path lists unavailable for one or both snapshots; only counts compared.');
-  if (rewritten.length > 0) notes.push('Changed refs were classified without ancestry verification; run a full session diff with git available for advanced/rewritten accuracy.');
+  if (rewritten.length > 0) {
+    notes.push('Changed refs were classified as rewritten because ancestry could not be verified.');
+  }
 
   // Path diffs only when both snapshots recorded paths.
   let newlyDirty: string[] = [];
@@ -90,22 +99,18 @@ export function computeSessionSection(input: SessionDiffInput): SessionSection {
     newlyClean = [...new Set([...before].filter((k) => !after.has(k)).map((k) => k.split('\0')[1] ?? k))].sort();
   }
 
-  // default branch progress: only when both OIDs known.
+  // Default-branch progress: zero when unchanged; unknown (null) when the OID moved because
+  // proving a fast-forward would require Git ancestry.
   let defaultBranchAdvancedBy: number | null | undefined = undefined;
-  const baseRef = input.current.defaultBranch.comparisonRef;
   const baselineBaseOid = input.baseline.scan.defaultComparisonOid;
   const currentBaseOid = input.currentDefaultComparisonOid ?? null;
-  if (baseRef && baselineBaseOid && currentBaseOid) {
-    if (baselineBaseOid === currentBaseOid) defaultBranchAdvancedBy = 0;
-    else defaultBranchAdvancedBy = null; // unknown count without git; record.ts may compute
+  if (baselineBaseOid && currentBaseOid) {
+    defaultBranchAdvancedBy = baselineBaseOid === currentBaseOid ? 0 : null;
   }
 
-  const fetchedSinceBaseline =
-    input.baseline.scan.lastFetchAt && input.current.remoteFreshness.lastFetchAt
-      ? input.current.remoteFreshness.lastFetchAt > input.baseline.scan.lastFetchAt
-      : input.baseline.scan.lastFetchAt == null && input.current.remoteFreshness.lastFetchAt == null
-        ? null
-        : null;
+  const beforeFetch = input.baseline.scan.lastFetchAt;
+  const afterFetch = input.current.remoteFreshness.lastFetchAt;
+  const fetchedSinceBaseline = beforeFetch && afterFetch ? afterFetch > beforeFetch : null;
 
   const newlyMerged: string[] = [];
 

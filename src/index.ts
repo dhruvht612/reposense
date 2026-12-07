@@ -1,5 +1,5 @@
-export { openRepository, scanRepository, getStatus, getBranches, compareRefs, getHistory, getCommit, TOOL_VERSION } from './core/use-cases.js';
-export type { RepoContext, OpenOptions, ScanOptions, HistoryOptions } from './core/use-cases.js';
+export { openRepository, scanRepository, getStatus, getBranches, compareRefs, getHistory, getSinceLastSession, getCommit, TOOL_VERSION } from './core/use-cases.js';
+export type { RepoContext, OpenOptions, ScanOptions, HistoryOptions, SinceLastSessionOptions } from './core/use-cases.js';
 
 export { createProgram, main } from './cli/index.js';
 export { formatReport, formatTerminal, formatJson, formatMarkdown, formatClaude } from './formatters/index.js';

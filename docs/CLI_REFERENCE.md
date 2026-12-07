@@ -1,6 +1,6 @@
 # CLI Reference
 
-> **Status: Planned.** None of these commands are implemented yet. This reference describes the intended v0.1.0 behavior and is normative together with [TECHNICAL_SPEC.md §5–6](../TECHNICAL_SPEC.md#5-cli-design). If they ever disagree, TECHNICAL_SPEC.md wins and this file must be fixed.
+> **Status: Partially implemented.** The core read-only commands (`scan`, `status`, `branches`, `compare`, `history`, `since-last-session`, `dashboard`) are implemented. `hook claude-session-start` exists as an internal command (minimal SessionStart context output); `install`/`uninstall` are still planned. This reference remains the goal for v0.1.0 and is normative together with [TECHNICAL_SPEC.md §5–6](../TECHNICAL_SPEC.md#5-cli-design). If they ever disagree, TECHNICAL_SPEC.md wins and this file must be fixed.
 
 ## Synopsis
 
@@ -207,6 +207,7 @@ Compares the current state with the baseline scan from the previous session ([SE
 | `--session <id>` | Use a specific RepoSense session's latest scan as baseline. | automatic |
 | `--scan <id>` | Use a specific scan as baseline. | automatic |
 | `--record` | Also record the current state. | — |
+| `--max-branches <n>` | Branch analysis cap (1-1000). | config |
 
 Example output: [SESSION_TRACKING.md §10](SESSION_TRACKING.md#10-examples).
 

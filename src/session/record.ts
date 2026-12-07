@@ -1,5 +1,6 @@
 import { resolveHome } from '../config/config.js';
 import type { EffectiveConfig } from '../schemas/config.js';
+import { RepoSenseError } from '../schemas/errors.js';
 import type { ScanReport, SessionSection } from '../schemas/report.js';
 import { openDatabase } from '../storage/db.js';
 import {
@@ -23,6 +24,14 @@ export interface RecordScanInput {
   trigger: ScanTrigger;
   sessionSource: SessionSource;
   externalSessionId?: string | null;
+  /**
+   * Persist the current scan. When false the baseline is still compared read-only, which is what
+   * `since-last-session` does unless `--record` is given (docs/CLI_REFERENCE.md).
+   */
+  persist?: boolean;
+  /** Explicit baseline overrides (CLI --scan / --session). */
+  baselineScanId?: string | null;
+  baselineSessionId?: string | null;
   /** OID of defaultBranch.comparisonRef in the current repo state (optional but improves diff). */
   defaultComparisonOid?: string | null;
   /** Remote-tracking refs analyzed, for snapshot completeness (optional). */
@@ -47,7 +56,8 @@ function baselineRecordedPaths(baseline: { paths: Array<unknown>; scan: { staged
 }
 
 export async function recordScan(input: RecordScanInput): Promise<RecordScanResult> {
-  if (!input.config.scan.record) {
+  const persist = input.persist ?? true;
+  if (persist && !input.config.scan.record) {
     return { session: { status: 'no-baseline', notes: ['Scan recording disabled by configuration.'] } };
   }
   const home = input.home ?? resolveHome();
@@ -75,19 +85,23 @@ export async function recordScan(input: RecordScanInput): Promise<RecordScanResu
       isMain: !input.report.repository.isLinkedWorktree,
       now,
     });
-    const sessionRow = resolveSession(db.db, {
-      repositoryId: repoRow.id,
-      worktreeId: worktreeRow.id,
-      source: input.sessionSource,
-      externalId: input.externalSessionId ?? null,
-      now,
-    });
+    const sessionRow = persist
+      ? resolveSession(db.db, {
+          repositoryId: repoRow.id,
+          worktreeId: worktreeRow.id,
+          source: input.sessionSource,
+          externalId: input.externalSessionId ?? null,
+          now,
+        })
+      : null;
 
     const baselineScan = selectBaselineScan(db.db, {
       worktreeId: worktreeRow.id,
       repositoryId: repoRow.id,
-      currentSessionId: sessionRow.id,
+      currentSessionId: sessionRow?.id ?? null,
       trigger: input.trigger,
+      ...(input.baselineScanId ? { scanId: input.baselineScanId } : {}),
+      ...(input.baselineSessionId ? { sessionId: input.baselineSessionId } : {}),
     });
     const baseline = baselineScan ? getScanSnapshot(db.db, baselineScan.id) : null;
 
@@ -99,16 +113,19 @@ export async function recordScan(input: RecordScanInput): Promise<RecordScanResu
       maxFiles: input.config.workingTree.maxFiles,
     });
 
-    const scanRow = insertScan(db.db, {
-      sessionId: sessionRow.id,
-      worktreeId: worktreeRow.id,
-      trigger: input.trigger,
-      report: input.report,
-      refs: snapshot.refs,
-      paths: snapshot.paths,
-      findings: input.report.findings,
-      defaultComparisonOid: snapshot.defaultComparisonOid,
-    });
+    let scanId: string | undefined;
+    if (persist && sessionRow) {
+      scanId = insertScan(db.db, {
+        sessionId: sessionRow.id,
+        worktreeId: worktreeRow.id,
+        trigger: input.trigger,
+        report: input.report,
+        refs: snapshot.refs,
+        paths: snapshot.paths,
+        findings: input.report.findings,
+        defaultComparisonOid: snapshot.defaultComparisonOid,
+      }).id;
+    }
 
     const pathsAvailable = Boolean(input.config.storage.recordPaths && baseline && baselineRecordedPaths(baseline));
     const session = computeSessionSection({
@@ -120,8 +137,13 @@ export async function recordScan(input: RecordScanInput): Promise<RecordScanResu
       clockSkew: baseline ? baseline.scan.startedAt > input.report.generatedAt : false,
     });
 
-    return { scanId: scanRow.id, session: { ...session, current: { sessionId: sessionRow.id, source: sessionRow.source } } };
+    const withCurrent = sessionRow
+      ? { ...session, current: { sessionId: sessionRow.id, source: sessionRow.source } }
+      : session;
+    return { ...(scanId ? { scanId } : {}), session: withCurrent };
   } catch (error) {
+    // Invalid explicit baselines are usage errors and must reach the CLI (exit 2) unchanged.
+    if (error instanceof RepoSenseError && error.code === 'E_INVALID_INPUT') throw error;
     const message = error instanceof Error ? error.message : String(error);
     input.onWarn?.(message);
     return { session: unavailable(`Session storage unavailable: ${message}`) };

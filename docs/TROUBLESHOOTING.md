@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> **Status: Planned.** RepoSense is not implemented yet. This guide documents expected problems and their intended diagnostics so that implementation produces matching error messages. Error codes and exit codes come from [TECHNICAL_SPEC.md §10](../TECHNICAL_SPEC.md#10-error-handling).
+> **Status:** RepoSense is implemented and runs from source (v0.1.0-dev). This guide was written before the implementation, so not every message below has been checked against the actual output yet; that check is part of the Phase 5 documentation pass. Error codes and exit codes come from [TECHNICAL_SPEC.md §10](../TECHNICAL_SPEC.md#10-error-handling).
 
 General diagnostics:
 
@@ -115,7 +115,7 @@ Check in order:
 | Locked (another process holding a write lock too long) | "database is locked" | Retry; check for stuck processes. The hook skips recording rather than waiting. |
 | Home directory not writable | "permission denied" | See next section, or set `REPOSENSE_HOME` to a writable directory. |
 
-To reset all session data, delete the RepoSense home directory ([INSTALLATION.md §6](INSTALLATION.md#6-uninstalling--planned)).
+To reset all session data, delete the RepoSense home directory ([INSTALLATION.md §6](INSTALLATION.md#6-uninstalling)).
 
 ## Permission errors
 

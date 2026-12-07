@@ -26,7 +26,13 @@ No version of RepoSense has been released yet.
 
 ### Changed
 
-- README now marks all features as planned, links the documentation suite, and replaces Chalk with Node's built-in `util.styleText` in the planned technology stack.
+- README links the documentation suite and replaces Chalk with Node's built-in `util.styleText` in the technology stack.
+- Documentation now reflects the implementation:
+  - ROADMAP has a status snapshot per phase and a new recommended next step.
+  - README, USER_GUIDE and INSTALLATION drop "Planned" labels for shipped features; the features that are still missing stay marked *planned* or *partial*.
+  - Install-from-source instructions added.
+  - The dashboard is documented in USER_GUIDE and CLI_REFERENCE.
+  - Status lines updated in CLAUDE_INTEGRATION, SESSION_TRACKING, BRANCH_ANALYSIS, TROUBLESHOOTING and AGENTS.
 
 <!--
 Template for future releases:

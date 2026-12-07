@@ -6,7 +6,7 @@ This file is for Claude Code and any other AI coding agent working on the RepoSe
 
 RepoSense is a local-first, **read-only** Git intelligence CLI and library written in TypeScript for Node.js. It analyzes a Git repository with the Git CLI and reports repository state, branch synchronization, recent changes, and changes since the previous session. Claude Code is the first integration (SessionStart hook + `/reposense` skill); the core must stay agent-independent.
 
-**Current phase:** see [ROADMAP.md](ROADMAP.md). As of this writing, Phase 0 (documentation) is complete and no application code exists.
+**Current phase:** see [ROADMAP.md](ROADMAP.md). Phases 1–4 and the dashboard MVP are implemented with known gaps, and Phase 5 (release) has not started. The [status snapshot](ROADMAP.md#status-snapshot) lists what remains.
 
 ## 2. Read Before You Write
 

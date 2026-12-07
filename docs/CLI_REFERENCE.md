@@ -1,6 +1,6 @@
 # CLI Reference
 
-> **Status: Partially implemented.** The core read-only commands (`scan`, `status`, `branches`, `compare`, `history`, `since-last-session`, `dashboard`) are implemented. `hook claude-session-start` exists as an internal command (minimal SessionStart context output); `install`/`uninstall` are still planned. This reference remains the goal for v0.1.0 and is normative together with [TECHNICAL_SPEC.md §5–6](../TECHNICAL_SPEC.md#5-cli-design). If they ever disagree, TECHNICAL_SPEC.md wins and this file must be fixed.
+> **Status: Implemented (v0.1.0-dev).** Every command below exists. Two known gaps: `since-last-session` reports every changed branch as *rewritten* (ancestry classification is planned), and `--help` / `--version` print a stray `reposense: error:` line after their output. This reference remains the goal for v0.1.0 and is normative together with [TECHNICAL_SPEC.md §5–6](../TECHNICAL_SPEC.md#5-cli-design). If they ever disagree, TECHNICAL_SPEC.md wins and this file must be fixed.
 
 ## Synopsis
 
@@ -16,6 +16,7 @@ reposense [global options] <command> [command options] [arguments]
 | [`compare <base> [head]`](#reposense-compare) | Compare two refs |
 | [`history`](#reposense-history) | Recent commits |
 | [`since-last-session`](#reposense-since-last-session) | Changes since the previous session |
+| [`dashboard [paths...]`](#reposense-dashboard) | Local read-only web dashboard |
 | [`install claude`](#reposense-install-claude) | Install Claude Code hook and skill |
 | [`uninstall claude`](#reposense-uninstall-claude) | Remove Claude Code hook and skill |
 | [`hook claude-session-start`](#reposense-hook-claude-session-start-internal) | Internal: Claude Code SessionStart hook |
@@ -216,6 +217,24 @@ Example output: [SESSION_TRACKING.md §10](SESSION_TRACKING.md#10-examples).
 | No previous scan for this worktree | exit 0, "No previous session recorded for this worktree. Run `reposense scan` to record one." |
 | Storage unavailable | exit 5 with the reason and a hint |
 | Unknown `--scan`/`--session` ID | exit 2 |
+
+## `reposense dashboard`
+
+Starts the local, read-only web dashboard ([ADR-0006](decisions/0006-local-web-dashboard.md)). Full behavior and the API: [TECHNICAL_SPEC.md §6.11](../TECHNICAL_SPEC.md#611-reposense-dashboard).
+
+| Option | Description | Default |
+|---|---|---|
+| `[paths...]` | Directories inside the repositories to serve; duplicates collapse | working directory (or `--cwd`) |
+| `--port <n>` | Port on `127.0.0.1` (`0` = any free port). A busy default port falls back to a free one; a busy port you asked for exits 2 | `4317` |
+| `--no-record` | Do not record dashboard scans | records |
+
+```text
+$ reposense dashboard
+RepoSense dashboard: http://127.0.0.1:4317/#token=…
+Press Ctrl+C to stop.
+```
+
+Listens on loopback only. Every API call needs the per-run token, and it never opens a browser itself. Exits 0 on Ctrl+C.
 
 ## `reposense install claude`
 

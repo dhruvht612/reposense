@@ -6,7 +6,7 @@ RepoSense is a local-first Git intelligence tool that analyzes your repository's
 
 Designed for developers working with AI coding agents, RepoSense provides repository context before you start coding, helping you understand what's changed, what's out of sync, and what needs attention.
 
-> **Project status: early implementation.** Phases 1–3 plus a local web dashboard MVP are in progress: the Git intelligence core, CLI, session tracking, and a loopback dashboard are implemented in `src/`. A project-level `/reposense` Claude skill and an internal `hook claude-session-start` command are available; the full Claude installer/uninstaller and published package are not ready yet. See [ROADMAP.md](ROADMAP.md).
+> **Project status: pre-release (v0.1.0-dev).** The Git core, all CLI commands, session tracking, the local web dashboard and the Claude Code integration (`install claude`, SessionStart hook, `/reposense` skill) are implemented. They run from source; no npm package is published yet. A few features listed below are still planned, and the Claude integration is verified on Windows only so far. Details: [ROADMAP.md § Status snapshot](ROADMAP.md#status-snapshot).
 
 ---
 
@@ -25,9 +25,9 @@ Keeping track of everything can become difficult.
 
 RepoSense aims to answer these questions automatically — without ever modifying your repository.
 
-## Planned Features (v0.1.0)
+## Features (v0.1.0)
 
-Requirement IDs refer to [PRD.md](PRD.md).
+Requirement IDs refer to [PRD.md](PRD.md). Everything is implemented unless marked *(planned)* or *(partial)*.
 
 ### Git Intelligence
 - Automatic repository discovery (FR-001).
@@ -41,11 +41,11 @@ Requirement IDs refer to [PRD.md](PRD.md).
 - In-progress merge/rebase/cherry-pick/revert/bisect detection (FR-005).
 - Recent commit history and file-level change summaries (FR-020–FR-022).
 - Branch-to-branch comparisons (FR-015, FR-023).
-- File-overlap warnings across branches and worktrees (FR-025, if schedule allows).
+- File-overlap warnings across branches and worktrees (FR-025) *(planned)*.
 
 ### Repository Awareness
-- Changes since the previous session: new, deleted, advanced and rewritten branches (FR-032).
-- Branches newly merged into the default branch (FR-033).
+- Changes since the previous session: new, deleted and changed branches (FR-032) *(partial: changed branches are not yet split into advanced and rewritten)*.
+- Branches newly merged into the default branch (FR-033) *(planned)*.
 - Findings with severities and suggested read-only next steps (FR-044).
 - Honest remote freshness: every remote comparison states when you last fetched (UX-003).
 
@@ -56,6 +56,9 @@ Requirement IDs refer to [PRD.md](PRD.md).
 - Machine-readable JSON and compact agent-friendly output (FR-041, FR-043).
 - Agent-independent core for future integrations.
 
+### Local Web Dashboard
+- `reposense dashboard` serves a read-only UI on `127.0.0.1` with a one-time token: overview, branches, history, changes and recorded sessions (FR-070–FR-079, [ADR-0006](docs/decisions/0006-local-web-dashboard.md)).
+
 ### Local-First Architecture
 - Works without an AI API key or network access.
 - Git remains the source of truth.
@@ -65,7 +68,7 @@ Requirement IDs refer to [PRD.md](PRD.md).
 
 ---
 
-## How It Will Work
+## How It Works
 
 RepoSense uses a shared intelligence engine that analyzes your local Git repository with the Git CLI and generates structured reports.
 
@@ -103,7 +106,7 @@ The core engine operates independently of any AI coding assistant. Integrations 
 
 ---
 
-## Planned CLI Commands
+## CLI Commands
 
 | Command | Description |
 |---|---|
@@ -116,6 +119,7 @@ The core engine operates independently of any AI coding assistant. Integrations 
 | `reposense scan --json` | Generate structured JSON |
 | `reposense scan --format claude` | Generate AI-friendly context |
 | `reposense scan --format markdown` | Generate a Markdown report |
+| `reposense dashboard` | Open the local, read-only web dashboard |
 | `reposense install claude` | Install the Claude Code hook and skill |
 | `reposense uninstall claude` | Remove the Claude Code hook and skill |
 
@@ -152,7 +156,7 @@ Suggested checks
   git log --oneline HEAD..origin/main
 ```
 
-*Illustrative output of the planned terminal format ([TECHNICAL_SPEC.md §12.1](TECHNICAL_SPEC.md#121-terminal-format)).*
+*Illustrative output of the terminal format ([TECHNICAL_SPEC.md §12.1](TECHNICAL_SPEC.md#121-terminal-format)).*
 
 ---
 
@@ -172,7 +176,7 @@ Suggested checks
 
 ---
 
-## Planned Project Structure
+## Project Structure
 
 ```text
 reposense/
@@ -185,9 +189,11 @@ reposense/
 │   ├── storage/          # the only module that uses SQLite
 │   ├── config/
 │   ├── formatters/       # terminal, json, markdown, claude
+│   ├── dashboard/        # loopback HTTP server and read-only API
 │   ├── integrations/
 │   │   └── claude/       # hook, installer, embedded /reposense skill template
 │   └── schemas/          # Zod schemas = types
+├── web/                  # dashboard frontend (React, Vite, Tailwind)
 ├── tests/
 ├── docs/
 ├── package.json
@@ -196,21 +202,27 @@ reposense/
 
 ---
 
-## Installation (planned)
+## Installation
 
-Not yet available. Once released:
+No npm package is published yet. Run it from source (requires Node.js ≥ 22.12 and Git ≥ 2.30):
 
 ```bash
-npm install -g reposense
+git clone https://github.com/dhruvht612/reposense.git
+cd reposense
+npm ci
+npm run build
+npm link              # makes the `reposense` command available
 reposense scan
-reposense install claude
+reposense install claude --dry-run
 ```
 
-**Trying the current implementation:** the CLI and analyzers live in `src/` and are exercised by `npm run typecheck` and `npm test`; both run against synthetic repositories and need no network. A packaged binary and the web dashboard are not ready yet. Development setup: [CONTRIBUTING.md](CONTRIBUTING.md). Details: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+Once published, it will be `npm install -g reposense` (package name to be confirmed). Details: [docs/INSTALLATION.md](docs/INSTALLATION.md). Development setup: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
-## Claude Code Integration (planned)
+## Claude Code Integration
+
+Install with `reposense install claude` (user scope) or `reposense install claude --scope project`. Add `--dry-run` to preview, and remove it with `reposense uninstall claude`. Verified in a real Claude Code session on Windows; macOS and Linux checks are still pending.
 
 **1. Automatic startup scanning** — a `SessionStart` hook analyzes the repository and adds a concise, clearly delimited report to Claude's context.
 

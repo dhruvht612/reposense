@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Normative for the MVP. Not yet implemented. |
-| Last updated | 2026-12-06 |
+| Status | Normative for the MVP. Implemented except ancestry-based classification (§6: every changed ref is reported as rewritten), newly-merged detection, and retention (FR-035). |
+| Last updated | 2026-12-07 |
 | Related | [PRD.md §10.4](../PRD.md#104-session-awareness) · [DATA_MODEL.md](../DATA_MODEL.md) · [ARCHITECTURE.md §8.1](../ARCHITECTURE.md#81-session-comparison-workflow) · [CLAUDE_INTEGRATION.md](CLAUDE_INTEGRATION.md) |
 
 Session tracking lets RepoSense answer "what changed since I (or my agent) last worked here?". It stores compact snapshots of recorded scans and compares the current repository state against a **baseline** snapshot.

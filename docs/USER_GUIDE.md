@@ -1,19 +1,29 @@
 # RepoSense User Guide
 
-> **Implementation status:** RepoSense is in development. **No feature in this guide is implemented yet.** Every section describes planned v0.1.0 behavior and is labelled **Planned**. Labels are removed as features ship ([ROADMAP.md](../ROADMAP.md)).
+> **Implementation status:** pre-release (v0.1.0-dev). Everything in this guide works when run from source, except where a section or line is labelled **Planned** or **Partial**. No npm package is published yet (§1). Current gaps: [ROADMAP.md § Status snapshot](../ROADMAP.md#status-snapshot).
 
 RepoSense tells you what state your Git repository is in before you change it: which branch you are on, what is uncommitted, which branches are behind or diverged from the default branch, what changed recently, and what changed since your last session. It only reads your repository; it never changes it.
 
-## 1. Install — Planned
+## 1. Install
+
+From source (works today):
+
+```bash
+git clone https://github.com/dhruvht612/reposense.git
+cd reposense
+npm ci && npm run build && npm link
+reposense --version
+```
+
+From npm (**Planned**: not published yet):
 
 ```bash
 npm install -g reposense
-reposense --version
 ```
 
 Requirements: Node.js ≥ 22.12, Git ≥ 2.30. Full instructions and alternatives: [INSTALLATION.md](INSTALLATION.md).
 
-## 2. Initialize — Planned
+## 2. Initialize
 
 There is no `init` step. RepoSense:
 
@@ -29,7 +39,7 @@ If your repository's default branch is not detected correctly, set it in `<workt
 
 For Claude Code, run the one-time installation in [§8](#8-use-the-claude-code-integration).
 
-## 3. Scan a Repository — Planned
+## 3. Scan a Repository
 
 ```bash
 cd ~/src/acme-app
@@ -66,7 +76,16 @@ For a quick look at only your current branch and uncommitted work (no branch-wid
 reposense status
 ```
 
-## 4. Understand Branch Analysis — Planned
+### 3.1 Web dashboard
+
+```bash
+reposense dashboard                 # current repository
+reposense dashboard ~/src/a ~/src/b # several repositories
+```
+
+It prints a URL such as `http://127.0.0.1:4317/#token=…`. Open it in your browser; press Ctrl+C to stop. The dashboard listens only on `127.0.0.1`, requires the one-time token printed at start, and is read-only, like the CLI. Pages: overview, branches, history, changes and recorded sessions. Options: `--port <n>` (`0` picks a free port), `--no-record`. Details: [CLI_REFERENCE.md](CLI_REFERENCE.md), [ADR-0006](decisions/0006-local-web-dashboard.md).
+
+## 4. Understand Branch Analysis
 
 ```bash
 reposense branches
@@ -105,7 +124,7 @@ RepoSense does not contact remotes. "Behind origin/main" means behind your **loc
 
 Run `git fetch` yourself when you need current remote data. RepoSense will never do it for you.
 
-## 5. Compare Branches — Planned
+## 5. Compare Branches
 
 ```bash
 reposense compare main                 # current branch vs main
@@ -115,7 +134,7 @@ reposense compare origin/main main     # is local main behind origin/main?
 
 The output lists commits only on each side, the merge base, and the files changed since the merge base, which is what a merge would bring in.
 
-## 6. Inspect Commit History — Planned
+## 6. Inspect Commit History
 
 ```bash
 reposense history                      # last 7 days on the current branch
@@ -125,13 +144,15 @@ reposense history --since 2026-12-01 --stat
 
 Durations: `m` minutes, `h` hours, `d` days, `w` weeks.
 
-## 7. Review Session Changes — Planned
+## 7. Review Session Changes
 
 ```bash
 reposense since-last-session
 ```
 
-Shows what changed since the last recorded scan of this worktree from a different session: new and deleted branches, branches that advanced or were rewritten (force-pushed), branches newly merged into the default branch, HEAD changes, working-tree changes and whether you fetched since.
+Shows what changed since the last recorded scan of this worktree from a different session: new and deleted branches, branches whose tip changed, HEAD changes, working-tree changes and whether you fetched since.
+
+**Partial:** a branch whose tip changed is currently always reported as *rewritten*, because RepoSense does not yet check Git ancestry to tell a normal advance from a force-push. **Planned:** branches newly merged into the default branch.
 
 What counts as a session:
 
@@ -159,11 +180,13 @@ Then, in Claude Code:
   /reposense what changed since my last session?
   ```
 
+Status: verified in a real Claude Code session on Windows; macOS and Linux checks are pending ([CLAUDE_INTEGRATION.md §10](CLAUDE_INTEGRATION.md#10-verification-checklist)). On Windows, `REPOSENSE_SESSION_ID` reaches commands Claude runs in Bash, not in PowerShell.
+
 Privacy: the summary becomes part of your Claude Code conversation (branch names, commit subjects, author names, file paths and counts). Set `REPOSENSE_DISABLE=1` to switch the hook off temporarily, or `reposense uninstall claude` to remove it.
 
 Details and safety rules: [CLAUDE_INTEGRATION.md](CLAUDE_INTEGRATION.md).
 
-## 9. Findings Reference — Planned
+## 9. Findings Reference
 
 Findings have a code, a severity (`info`, `warning`, `critical`) and often a suggested command. Suggested commands are either read-only inspections or clearly marked as actions you may choose to take. The full list is in [DATA_MODEL.md §7](../DATA_MODEL.md#7-risk-findings).
 

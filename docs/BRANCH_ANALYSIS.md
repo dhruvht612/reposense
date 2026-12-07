@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Normative for the MVP. Not yet implemented. |
-| Last updated | 2026-12-06 |
+| Status | Normative for the MVP. Implemented in `src/analyzers/branches.ts`. Scenario coverage beyond S-01 is pending ([TESTING.md §5](../TESTING.md#5-synthetic-repository-scenarios)). |
+| Last updated | 2026-12-07 |
 | Related | [PRD.md §10.2](../PRD.md#102-branch-intelligence) · [TECHNICAL_SPEC.md §7](../TECHNICAL_SPEC.md#7-git-subprocess-execution) · [DATA_MODEL.md §4.4](../DATA_MODEL.md#44-branch-information) · [TESTING.md](../TESTING.md) |
 
 This document defines exactly what RepoSense means by *ahead*, *behind*, *diverged*, *synchronized*, *stale*, *orphaned* and *remote synchronization freshness*, which Git commands produce each value, and how edge cases are handled. Implementations and tests must follow these definitions; if Git behaves differently than described, fix this document first.

@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Current phase | **Phase 0 complete** (documentation). Phase 1 not started. |
+| Current phase | **Phases 1–4 implemented, with gaps** (see [Status snapshot](#status-snapshot)). Phase 5 not started. |
 | Target first release | v0.1.0 at the end of Phase 5 |
-| Last updated | 2026-12-06 |
+| Last updated | 2026-12-07 |
 | Related | [PRD.md](PRD.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [TESTING.md](TESTING.md) · [CHANGELOG.md](CHANGELOG.md) |
 
 Phases are ordered by dependency. A phase may start when its dependencies' completion criteria are met; work within a phase can be parallelized. No dates are committed; phases are scoped, not scheduled.
@@ -20,6 +20,20 @@ flowchart LR
     P4 --> P5["Phase 5: Quality and release v0.1.0"]
     P5 --> F["Future phases"]
 ```
+
+## Status snapshot
+
+As of 2026-12-07, `main` @ `83c7987` (PRs #1–#3). There are 132 tests, and CI is green on Ubuntu, Windows and macOS.
+
+| Phase | Status | Done | Remaining |
+|---|---|---|---|
+| 0 — Documentation | ✅ Complete | All Phase 0 documents; ADR-0006 (dashboard) added later | — |
+| 1 — Git core | 🟡 Mostly done | Runner with allowlist, hardening and timeouts; parsers; repository, working-tree, branch and history analyzers; default-branch detection; findings; config; synthetic-repo builder and read-only fingerprint guard | File-overlap analyzer (FR-025). Scenario tests S-02–S-23 (only S-01 exists). The 85 % coverage target is not measured. OQ-02, OQ-03, OQ-05 and OQ-12 are not reviewed. |
+| 2 — CLI and formats | 🟡 Mostly done | `scan`, `status`, `branches`, `compare` and `history`; terminal, JSON, Markdown and Claude formats; exit codes; stderr logger | CLI and formatter tests and AC-021–AC-025. Published JSON Schema (FR-041). Terminal color (FR-040). `--help` and `--version` print a stray `reposense: error:` line. |
+| 3 — Sessions | 🟡 Partly done | SQLite storage and migrations; session identity (CLI, env, Claude); baseline selection; scan recording (`--no-record`); `since-last-session` (`--session`, `--scan`, `--record`); snake_case row mapping fixed in PR #3 | Ancestry checks so changed refs are labelled advanced or rewritten (every change is currently "rewritten"), and newly-merged detection (FR-032, FR-033). Retention and pruning (FR-035; only the config exists). AC-017–AC-020 and S-17 tests. The database check that no file contents or emails are stored. |
+| 4 — Claude Code | 🟡 Mostly done | `hook claude-session-start` (budget, sources, recording, `CLAUDE_ENV_FILE`); `/reposense` skill; `install claude` / `uninstall claude`; AC-026, AC-028, AC-029, AC-030 tests. Verified in real Claude Code on Windows (V-01, V-02, V-03, V-05, V-07, V-10, V-12, V-13, V-14) | Test for slow Git giving partial output within budget + 500 ms (AC-027). Real-installation checks on macOS and Linux. `resume`, `compact` and user scope. The official-docs check and resolving the [VERIFY] markers. |
+| Dashboard (ADR-0006) | 🟡 MVP shipped | `reposense dashboard`: loopback server, token auth, read-only APIs, React UI | API tests ([TESTING.md §4.8](TESTING.md#48-dashboard-api-tests)) and frontend tests (§4.9); AC-045–AC-056. |
+| 5 — Release | ⬜ Not started | — | All of Phase 5 below. |
 
 ---
 
@@ -43,6 +57,8 @@ flowchart LR
 ---
 
 ## Phase 1 — Git Intelligence Core
+
+**Status: Mostly done.** See the [status snapshot](#status-snapshot) for what remains.
 
 **Goal:** a tested library that produces a correct report object for any repository in the scenario set.
 
@@ -74,6 +90,8 @@ flowchart LR
 
 ## Phase 2 — CLI and Output Formats
 
+**Status: Mostly done.** See the [status snapshot](#status-snapshot) for what remains.
+
 **Goal:** all analysis commands usable from the terminal in four formats.
 
 | Deliverable | Requirements |
@@ -99,6 +117,8 @@ flowchart LR
 
 ## Phase 3 — Session Awareness
 
+**Status: Partly done.** Ancestry classification, retention and the session tests remain ([status snapshot](#status-snapshot)).
+
 **Goal:** RepoSense remembers previous scans and explains what changed.
 
 | Deliverable | Requirements |
@@ -123,6 +143,8 @@ flowchart LR
 
 ## Phase 4 — Claude Code Integration
 
+**Status: Mostly done.** Implemented and verified on Windows. The AC-027 test and checks on macOS and Linux remain ([status snapshot](#status-snapshot)).
+
 **Goal:** automatic and manual repository awareness inside Claude Code.
 
 | Deliverable | Requirements |
@@ -144,6 +166,8 @@ flowchart LR
 ---
 
 ## Phase 5 — Quality and Release (v0.1.0)
+
+**Status: Not started.**
 
 **Goal:** a trustworthy first public release.
 
@@ -184,4 +208,10 @@ Ordered by current priority. Each requires PRD updates and, where noted, an ADR 
 
 ## Recommended Next Step
 
-Start **Phase 1** with, in order: project scaffolding and CI skeleton → Zod schemas → Git runner (with allowlist and security tests first) → synthetic repository builder and read-only guard → analyzers, one at a time, each with its scenarios.
+Close the gaps before starting Phase 5, in this order:
+
+1. **Quick fix:** remove the stray `reposense: error:` line after `--help` and `--version`.
+2. **Phase 3 correctness:** add Git ancestry checks in `src/session/record.ts`, so changed refs are labelled advanced, rewritten or newly merged (FR-032, FR-033). Then add retention (FR-035) and the AC-017–AC-020 and S-17 tests.
+3. **Phase 4:** add the AC-027 budget test (slow Git). Repeat the real Claude Code checks on macOS and Linux.
+4. **Test coverage:** CLI and formatter tests (AC-021–AC-025), scenarios S-02–S-23, and dashboard API tests (AC-045–AC-056).
+5. **Phase 5:** packaging and an `npm pack` smoke test, the acceptance-criteria traceability check in CI, a docs pass, and the v0.1.0 release.

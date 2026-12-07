@@ -2,8 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | **Implemented, unverified.** `install claude`, `uninstall claude` and `hook claude-session-start` exist and are tested against temporary settings files and synthetic repositories. The [VERIFY] items in §10 have not been checked against a live Claude Code installation. |
-| Last updated | 2026-12-06 |
+| Status | **Implemented; verified on Windows only.** `install claude`, `uninstall claude` and `hook claude-session-start` exist and are tested against temporary settings files and synthetic repositories. A real Claude Code session on Windows 11 confirmed the items marked ◐ in §10. macOS, Linux and the official-docs checks are pending, so the [VERIFY] markers remain. |
+| Last updated | 2026-12-07 |
 | Related | [ADR-0004](decisions/0004-claude-code-first-integration.md) · [ARCHITECTURE.md §9](../ARCHITECTURE.md#9-claude-code-integration) · [SESSION_TRACKING.md](SESSION_TRACKING.md) · [SECURITY.md §12](../SECURITY.md#12-hook-installation-security) |
 
 > **Verification notice.** Claude Code's hook and skill formats are defined by Anthropic, not by RepoSense. This document describes RepoSense's *understanding* of those formats as of writing. Every statement marked **[VERIFY]** must be checked against the official Claude Code documentation (hooks, skills, settings) and a real Claude Code installation before Phase 4 is complete. The checklist is in [§10](#10-verification-checklist). If the official behavior differs, update this document first, then the code.

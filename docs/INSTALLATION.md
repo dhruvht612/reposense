@@ -1,6 +1,6 @@
 # Installation
 
-> **Status: Not yet installable.** RepoSense has no code or published package yet. All methods below are **Planned** for v0.1.0 ([ROADMAP.md](../ROADMAP.md)). Commands are shown as they are intended to work.
+> **Status:** RepoSense can be installed **from source** today (§1), and the Claude Code integration works from that install (§4). No npm package is published yet, so §2, §3 and npm upgrades (§5) are **Planned** ([ROADMAP.md](../ROADMAP.md)).
 
 ## Requirements
 
@@ -14,12 +14,12 @@
 
 RepoSense needs no network access after installation and no API keys.
 
-## 1. Local Development Installation — Planned
+## 1. Local Development Installation
 
-For contributors (see [CONTRIBUTING.md](../CONTRIBUTING.md)):
+For contributors (see [CONTRIBUTING.md](../CONTRIBUTING.md)) and for anyone trying RepoSense before it is published:
 
 ```bash
-git clone https://github.com/<owner>/reposense.git
+git clone https://github.com/dhruvht612/reposense.git
 cd reposense
 npm ci
 npm run build
@@ -28,6 +28,8 @@ reposense --version
 ```
 
 To undo `npm link`: `npm unlink -g reposense`.
+
+Without `npm link`, run `node dist/cli/index.js <command>` instead of `reposense`. `reposense install claude` then writes the hook in absolute form (`"<node>" "<…/dist/cli/index.js>" hook claude-session-start`), so the hook works even though `reposense` is not on `PATH`. The `/reposense` skill does run the bare `reposense` command, though, so it needs `npm link`.
 
 ## 2. npm Package — Planned
 
@@ -55,7 +57,7 @@ Notes:
 - With a Node version manager (nvm, fnm, Volta), the global install belongs to the active Node version. If you switch versions, reinstall or the `reposense` command may disappear — this matters for the Claude Code hook ([TROUBLESHOOTING.md](TROUBLESHOOTING.md#claude-hook-not-executing)).
 - On Windows, npm creates `reposense.cmd` and `reposense.ps1` shims in the npm global directory, which must be on `PATH`.
 
-## 4. Claude Code Integration — Planned
+## 4. Claude Code Integration
 
 After the CLI is installed:
 
@@ -89,7 +91,7 @@ npm install -g reposense@latest
 
 The session database is migrated automatically on first use, with a backup of the previous version ([DATA_MODEL.md §9](../DATA_MODEL.md#9-migration-strategy)). Re-run `reposense install claude` after major upgrades to refresh the skill file.
 
-## 6. Uninstalling — Planned
+## 6. Uninstalling
 
 Order matters: remove the integration before the package.
 

@@ -626,7 +626,7 @@ Applied after each recorded scan, in the same process, as one transaction:
 
 1. Delete scans older than `storage.retentionDays` (default 90).
 2. For each worktree, keep at most `storage.maxScansPerWorktree` (default 200) most recent scans.
-3. **Never delete** the scan currently used as a baseline in this run, nor the most recent scan of each session that was active in the last `retentionDays`.
+3. **Never delete** the scan currently used as a baseline in this run, nor the most recent scan of each session with an `external_id` (Claude or `REPOSENSE_SESSION_ID`) that was active in the last `retentionDays`. *Clarified 2026-12-07:* plain CLI scans each create a one-scan session that is never resumed, so protecting every session would switch off the per-worktree cap in rule 2.
 4. Delete sessions with no remaining scans; delete worktrees whose `last_seen_at` is older than `retentionDays` and have no scans; delete repositories with no worktrees.
 5. Child rows (`scan_refs`, `scan_paths`, `findings`) are removed by `ON DELETE CASCADE`.
 6. Run `PRAGMA optimize` after pruning; run `VACUUM` at most once per 7 days (tracked in a `meta` key in a future migration, or skipped in the MVP).

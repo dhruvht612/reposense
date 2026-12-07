@@ -24,6 +24,8 @@ No version of RepoSense has been released yet.
 
 ### Fixed
 
+- `since-last-session` and the hook's "since last session" section classify changed refs with Git ancestry. A ref is reported as advanced (with a commit count) or rewritten. A deleted branch already contained in the default branch is marked merged. Newly merged branches and the default branch's progress are reported. A baseline commit that no longer exists is reported as rewritten with a note. Previously every changed ref showed as "rewritten".
+- Stored scans are pruned after each recorded scan (FR-035): 90 days and 200 per worktree by default. The baseline in use and the latest scan of a recent Claude session are kept.
 - `--help` and `--version` no longer print a stray `reposense: error:` line, and usage errors are reported once instead of twice.
 - The `/reposense` skill now pre-approves commands with the documented `allowed-tools: Bash(reposense *)`, replacing the undocumented `Bash(reposense:*)`. Re-running `reposense install claude` updates an unmodified installed skill.
 - Session comparison read stored scans with their raw SQLite column names (`started_at`, `ref_name`) instead of the camelCase fields the code expects. As a result, `since-last-session`, the hook's "since last session" section, and the dashboard's sessions page showed the baseline as "unknown" and reported every branch as both added and deleted. `--scan <id>` was also always rejected. Every storage read now maps columns to camelCase.

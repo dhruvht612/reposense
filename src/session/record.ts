@@ -1,3 +1,5 @@
+import { countCommits, isAncestor, resolveCommit } from '../analyzers/history.js';
+import type { RepoHandle } from '../analyzers/repository.js';
 import { resolveHome } from '../config/config.js';
 import type { EffectiveConfig } from '../schemas/config.js';
 import { RepoSenseError } from '../schemas/errors.js';
@@ -7,14 +9,16 @@ import {
   getScanSnapshot,
   hashOriginUrl,
   insertScan,
+  pruneScans,
   resolveSession,
   selectBaselineScan,
   upsertRepository,
   upsertWorktree,
   type ScanTrigger,
   type SessionSource,
+  type Snapshot,
 } from '../storage/store.js';
-import { computeSessionSection } from './diff.js';
+import { changedRefs, computeSessionSection, type Ancestry, type DiffRef } from './diff.js';
 import { buildScanSnapshot } from './snapshot.js';
 
 export interface RecordScanInput {
@@ -32,8 +36,8 @@ export interface RecordScanInput {
   /** Explicit baseline overrides (CLI --scan / --session). */
   baselineScanId?: string | null;
   baselineSessionId?: string | null;
-  /** OID of defaultBranch.comparisonRef in the current repo state (optional but improves diff). */
-  defaultComparisonOid?: string | null;
+  /** The analyzed repository: ancestry checks and the default-branch OID are read from it. */
+  repo: RepoHandle;
   /** Remote-tracking refs analyzed, for snapshot completeness (optional). */
   remoteRefs?: Array<{ ref: string; oid: string; tipCommittedAt?: string | null }>;
   /** Optional warning sink; storage failures are swallowed but can be reported. */
@@ -53,6 +57,45 @@ function baselineRecordedPaths(baseline: { paths: Array<unknown>; scan: { staged
   if (baseline.paths.length > 0) return true;
   // Empty paths can mean "clean and recorded" or "not recorded". Treat as recorded only when counts are all zero/null-untracked.
   return baseline.scan.stagedCount === 0 && baseline.scan.unstagedCount === 0 && (baseline.scan.untrackedCount ?? 0) === 0 && baseline.scan.conflictedCount === 0;
+}
+
+/**
+ * Ancestry facts for the session diff (SESSION_TRACKING.md §6; FR-032-FR-034). Git calls share
+ * the runner's concurrency limit. A failed check leaves the ref out, so it is reported as rewritten.
+ */
+async function gatherAncestry(repo: RepoHandle, baseline: Snapshot, currentRefs: DiffRef[], currentBaseOid: string | null): Promise<Ancestry> {
+  const safe = async <T>(fn: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      return await fn();
+    } catch {
+      return undefined;
+    }
+  };
+  // Commits added when `from` is an ancestor of `to`; false when rewritten; null when missing.
+  const advancedBy = async (from: string, to: string): Promise<number | false | null> => {
+    const ancestor = await isAncestor(repo, from, to);
+    return ancestor === true ? countCommits(repo, [`${from}..${to}`]) : ancestor;
+  };
+
+  const changed = new Map<string, number | false | null>();
+  const deletedMerged = new Set<string>();
+  const present = new Set(currentRefs.map((r) => r.refName));
+  await Promise.all([
+    ...changedRefs(baseline, currentRefs).map(async ({ ref, from, to }) => {
+      const fact = await safe(() => advancedBy(from, to));
+      if (fact !== undefined) changed.set(ref, fact);
+    }),
+    ...baseline.refs
+      .filter((r) => currentBaseOid && !present.has(r.refName))
+      .map(async (r) => {
+        if (currentBaseOid && (await safe(() => isAncestor(repo, r.oid, currentBaseOid)))) deletedMerged.add(r.refName);
+      }),
+  ]);
+
+  const baseFrom = baseline.scan.defaultComparisonOid;
+  if (!baseFrom || !currentBaseOid || baseFrom === currentBaseOid) return { changed, deletedMerged };
+  const progress = await safe(() => advancedBy(baseFrom, currentBaseOid));
+  return { changed, deletedMerged, defaultBranchAdvancedBy: typeof progress === 'number' ? progress : null };
 }
 
 export async function recordScan(input: RecordScanInput): Promise<RecordScanResult> {
@@ -105,10 +148,12 @@ export async function recordScan(input: RecordScanInput): Promise<RecordScanResu
     });
     const baseline = baselineScan ? getScanSnapshot(db.db, baselineScan.id) : null;
 
+    const cmpRef = input.report.defaultBranch.comparisonRef;
+    const defaultComparisonOid = cmpRef ? await resolveCommit(input.repo, cmpRef).catch(() => null) : null;
     const snapshot = buildScanSnapshot({
       report: input.report,
       ...(input.remoteRefs ? { remoteRefs: input.remoteRefs } : {}),
-      defaultComparisonOid: input.defaultComparisonOid ?? null,
+      defaultComparisonOid,
       recordPaths: input.config.storage.recordPaths,
       maxFiles: input.config.workingTree.maxFiles,
     });
@@ -131,11 +176,25 @@ export async function recordScan(input: RecordScanInput): Promise<RecordScanResu
     const session = computeSessionSection({
       baseline,
       current: input.report,
-      currentRefs: snapshot.refs.map((r) => ({ refName: r.refName, oid: r.oid })),
+      currentRefs: snapshot.refs,
+      ...(baseline ? { ancestry: await gatherAncestry(input.repo, baseline, snapshot.refs, snapshot.defaultComparisonOid) } : {}),
       pathsAvailable,
       currentDefaultComparisonOid: snapshot.defaultComparisonOid,
       clockSkew: baseline ? baseline.scan.startedAt > input.report.generatedAt : false,
     });
+
+    if (scanId) {
+      // Retention never fails the scan: a pruning error only costs disk space (FR-035).
+      try {
+        pruneScans(db.db, {
+          retentionDays: input.config.storage.retentionDays,
+          maxScansPerWorktree: input.config.storage.maxScansPerWorktree,
+          keepScanIds: baseline ? [scanId, baseline.scan.id] : [scanId],
+        });
+      } catch (error) {
+        input.onWarn?.(`retention skipped: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
 
     const withCurrent = sessionRow
       ? { ...session, current: { sessionId: sessionRow.id, source: sessionRow.source } }

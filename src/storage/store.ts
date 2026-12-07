@@ -438,3 +438,48 @@ export function listSessionsForWorktree(
 export function getRepositoryByCommonDir(db: DatabaseSync, commonDir: string): DbRepository | null {
   return one<DbRepository>(db, 'SELECT * FROM repositories WHERE common_dir_key = ?', normalizePathKey(commonDir)) ?? null;
 }
+
+export interface PruneOptions {
+  retentionDays: number;
+  maxScansPerWorktree: number;
+  /** Scans that must survive this run: the current scan and the baseline it was compared with. */
+  keepScanIds: string[];
+  now?: Date;
+}
+
+/**
+ * Retention (FR-035, DATA_MODEL.md §8): drop scans older than `retentionDays` and beyond the
+ * newest `maxScansPerWorktree` per worktree, but never the kept scans or the newest scan of a
+ * resumable session (one with an external id: Claude or REPOSENSE_SESSION_ID) active within the
+ * window. Plain CLI scans are one-scan sessions that are never resumed; protecting them would
+ * disable the per-worktree cap. Child rows go by ON DELETE CASCADE. Returns scans deleted.
+ */
+export function pruneScans(db: DatabaseSync, options: PruneOptions): number {
+  const now = options.now ?? new Date();
+  const cutoff = new Date(now.getTime() - options.retentionDays * 86_400_000).toISOString();
+  const params = { cutoff, max: options.maxScansPerWorktree, keep: JSON.stringify(options.keepScanIds) };
+  const deleted = transaction(db, () => {
+    const result = db
+      .prepare(
+        `DELETE FROM scans
+         WHERE id NOT IN (SELECT value FROM json_each(@keep))
+           AND id NOT IN (
+             SELECT (SELECT s.id FROM scans s WHERE s.session_id = se.id ORDER BY s.started_at DESC, s.rowid DESC LIMIT 1)
+             FROM sessions se WHERE se.external_id IS NOT NULL AND se.last_activity_at >= @cutoff)
+           AND (started_at < @cutoff OR id IN (
+             SELECT id FROM (
+               SELECT id, ROW_NUMBER() OVER (PARTITION BY worktree_id ORDER BY started_at DESC, rowid DESC) AS rn FROM scans)
+             WHERE rn > @max))`,
+      )
+      .run(params);
+    db.exec('DELETE FROM sessions WHERE id NOT IN (SELECT session_id FROM scans)');
+    db.prepare(
+      `DELETE FROM worktrees WHERE last_seen_at < @cutoff
+         AND id NOT IN (SELECT worktree_id FROM scans) AND id NOT IN (SELECT worktree_id FROM sessions)`,
+    ).run({ cutoff });
+    db.exec('DELETE FROM repositories WHERE id NOT IN (SELECT repository_id FROM worktrees)');
+    return Number(result.changes);
+  });
+  if (deleted > 0) db.exec('PRAGMA optimize');
+  return deleted;
+}

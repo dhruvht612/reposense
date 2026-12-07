@@ -27,7 +27,7 @@ If your repository's default branch is not detected correctly, set it in `<workt
 { "defaultBranch": "develop" }
 ```
 
-For Claude Code, run the one-time installation in [§8](#8-use-the-claude-code-integration--planned).
+For Claude Code, run the one-time installation in [§8](#8-use-the-claude-code-integration).
 
 ## 3. Scan a Repository — Planned
 
@@ -141,7 +141,7 @@ What counts as a session:
 
 Details: [SESSION_TRACKING.md](SESSION_TRACKING.md).
 
-## 8. Use the Claude Code Integration — Planned
+## 8. Use the Claude Code Integration
 
 ```bash
 reposense install claude         # adds a SessionStart hook and the /reposense skill

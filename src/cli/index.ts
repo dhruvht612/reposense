@@ -403,6 +403,84 @@ export function createProgram(): Command {
       });
     });
 
+  // Claude Code integration installer (FR-053, FR-054; docs/CLAUDE_INTEGRATION.md §7-8).
+  const integrationArg = (value: string) => {
+    if (value !== 'claude') throw new InvalidArgumentError('only "claude" is supported');
+    return value;
+  };
+  const scopeOpt = (value: string) => {
+    if (value !== 'user' && value !== 'project') throw new InvalidArgumentError('expected "user" or "project"');
+    return value;
+  };
+  const runIntegration = async (cmd: Command, mode: 'install' | 'uninstall') => {
+    await runAction(cmd, async () => {
+      const local = cmd.opts() as { scope?: 'user' | 'project'; hook?: boolean; skill?: boolean; dryRun?: boolean; yes?: boolean };
+      const scope = local.scope ?? 'user';
+      const dryRun = local.dryRun === true;
+      if (!dryRun && !local.yes && !process.stdin.isTTY) {
+        throw new RepoSenseError('E_USAGE', `${mode} requires --yes when stdin is not a terminal`, { hint: 'add --yes, or use --dry-run to preview' });
+      }
+      const inst = await import('../integrations/claude/install.js');
+      const { resolveHome } = await import('../config/config.js');
+      const projectRoot = scope === 'project' ? await withRepo(cmd, async (ctx) => ctx.repo.root) : undefined;
+      const targets = inst.resolveTargets(scope, { home: resolveHome(process.env), ...(projectRoot ? { projectRoot } : {}) });
+      const plan =
+        mode === 'install'
+          ? await inst.planInstall({ targets, hook: local.hook !== false, skill: local.skill !== false, command: await inst.resolveHookCommand(process.env) })
+          : await inst.planUninstall({ targets });
+      if (mode === 'uninstall' && plan.noop) {
+        process.stdout.write(`RepoSense is not installed for Claude Code (scope: ${scope}).\n`);
+        return;
+      }
+      process.stdout.write(inst.renderPlan(plan, mode === 'install' ? 'Install plan' : 'Uninstall plan', dryRun));
+      if (dryRun) return;
+      if (plan.noop) {
+        await plan.apply(); // re-verifies; writes the manifest only if it is missing
+        process.stdout.write('Nothing to change.\n');
+        return;
+      }
+      if (!local.yes) {
+        const { createInterface } = await import('node:readline/promises');
+        const rl = createInterface({ input: process.stdin, output: process.stderr });
+        const answer = await rl.question('Proceed? [y/N] ');
+        rl.close();
+        if (!/^y(es)?$/i.test(answer.trim())) {
+          process.stdout.write('Cancelled; no files written.\n');
+          return;
+        }
+      }
+      try {
+        await plan.apply();
+      } catch (error) {
+        if (error instanceof RepoSenseError) throw error;
+        throw new RepoSenseError('E_INSTALL_FAILED', `${mode} failed: ${(error as Error).message}`, { cause: error });
+      }
+      process.stdout.write(mode === 'install' ? 'Installed. New Claude Code sessions will receive RepoSense context.\n' : 'Uninstalled.\n');
+    });
+  };
+  program
+    .command('install')
+    .description('Install an integration (claude: SessionStart hook and /reposense skill).')
+    .argument('<integration>', 'Integration to install: claude', integrationArg)
+    .option('--scope <scope>', 'user (~/.claude) or project (<repo>/.claude).', scopeOpt, 'user')
+    .option('--no-hook', 'Install only the skill.')
+    .option('--no-skill', 'Install only the hook.')
+    .option('--dry-run', 'Print the plan; write nothing.')
+    .option('-y, --yes', 'Do not ask for confirmation.')
+    .action(async function (this: Command) {
+      await runIntegration(this, 'install');
+    });
+  program
+    .command('uninstall')
+    .description('Remove an integration installed by RepoSense.')
+    .argument('<integration>', 'Integration to remove: claude', integrationArg)
+    .option('--scope <scope>', 'user or project.', scopeOpt, 'user')
+    .option('--dry-run', 'Print the plan; write nothing.')
+    .option('-y, --yes', 'Do not ask for confirmation.')
+    .action(async function (this: Command) {
+      await runIntegration(this, 'uninstall');
+    });
+
   // Internal hook command. Must always exit 0 (FR-055 / hook safety).
   const hook = program.command('hook').description('Internal hook entry points.');
   hook

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Planned (Phase 4). Not implemented.** |
+| Status | **Implemented, unverified.** `install claude`, `uninstall claude` and `hook claude-session-start` exist and are tested against temporary settings files and synthetic repositories. The [VERIFY] items in §10 have not been checked against a live Claude Code installation. |
 | Last updated | 2026-12-06 |
 | Related | [ADR-0004](decisions/0004-claude-code-first-integration.md) · [ARCHITECTURE.md §9](../ARCHITECTURE.md#9-claude-code-integration) · [SESSION_TRACKING.md](SESSION_TRACKING.md) · [SECURITY.md §12](../SECURITY.md#12-hook-installation-security) |
 
@@ -165,7 +165,7 @@ reposense/
 └── SKILL.md
 ```
 
-The skill contains instructions only, no scripts. Template source: `templates/claude/skills/reposense/SKILL.md` in the package.
+The skill contains instructions only, no scripts. Template source: embedded in `src/integrations/claude/skill-template.ts`, so the installed bytes are exactly what the tests check.
 
 ### 6.2 `SKILL.md` template (draft)
 
@@ -238,7 +238,7 @@ Steps:
 6. **Write atomically**: write to a temp file in the same directory, `fsync`, rename. Preserve the original file's line endings and two-space indentation where detectable.
 7. **Write the skill**: create `reposense/SKILL.md` from the template. If a `SKILL.md` installed by RepoSense exists unmodified (hash matches the manifest), update it in place. If a different or modified `SKILL.md` exists, do not overwrite it; skip with a warning that tells the user how to remove it.
 8. **Manifest**: record settings path, hook command, skill files with SHA-256 hashes, RepoSense version, timestamp.
-9. **Verify**: re-read settings and confirm the entry exists; run `reposense --version` via the installed command form to confirm resolvability; report results.
+9. **Verify**: re-read settings and confirm the entry exists; report results. (The installed command is not executed: only `src/git/` may spawn processes. The command form is chosen by searching `PATH` for `reposense`; if it is not found, the absolute `"<node>" "<dist/cli/index.js>"` form is written.)
 
 Project scope warning: `.claude/settings.json` and `.claude/skills/` in a repository are usually committed. Installing at project scope means collaborators who use Claude Code in this repository will run the RepoSense hook (if they have RepoSense installed). The installer prints this warning.
 
@@ -286,22 +286,24 @@ Further scenarios: [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — *Claude hook not
 
 Each item must be verified against official Claude Code documentation **and** a real installation on Windows, macOS and Linux, and the result recorded (date, Claude Code version, source link) in this section before Phase 4 is complete ([PRD.md §21](../PRD.md#21-release-criteria-v010)).
 
+◐ = confirmed on one platform in a real Claude Code session (Claude Code version not recorded); still needs the official docs and macOS/Linux.
+
 | # | Item | Assumption in this document | Verified |
 |---|---|---|---|
-| V-01 | Settings file locations and precedence for user and project scope | §2 | ☐ |
-| V-02 | `hooks.SessionStart` entry shape (`matcher` optional, `hooks[]`, `type: "command"`, `command`, `timeout`) | §4.1 | ☐ |
-| V-03 | Matcher values for SessionStart (`startup`, `resume`, `clear`, `compact`) and omitted-matcher behavior | §4.1 | ☐ |
+| V-01 | Settings file locations and precedence for user and project scope | §2 | ◐ Win 2026-12-06: project-scope `<repo>/.claude/settings.json` is loaded (after trusting the folder). User scope and precedence not checked. |
+| V-02 | `hooks.SessionStart` entry shape (`matcher` optional, `hooks[]`, `type: "command"`, `command`, `timeout`) | §4.1 | ◐ Win 2026-12-06: an entry without `matcher` (`type: "command"`, `command`, `timeout: 10`) runs at startup. |
+| V-03 | Matcher values for SessionStart (`startup`, `resume`, `clear`, `compact`) and omitted-matcher behavior | §4.1 | ◐ Win 2026-12-06: with no matcher, the hook runs on `startup` and on `/clear` (`source: "clear"` received). `resume` and `compact` not checked. |
 | V-04 | `timeout` unit and default | §4.1 | ☐ |
-| V-05 | Stdin fields: `session_id`, `cwd`, `source`, `hook_event_name`, `transcript_path` | §4.2 | ☐ |
+| V-05 | Stdin fields: `session_id`, `cwd`, `source`, `hook_event_name`, `transcript_path` | §4.2 | ◐ Win 2026-12-06: `cwd` is received and correct (the scan targeted the session folder); `hook_event_name` passed the check. Other fields not inspected. |
 | V-06 | `CLAUDE_PROJECT_DIR` availability in hook environment | §4.2 | ☐ |
-| V-07 | JSON output `hookSpecificOutput.additionalContext` for SessionStart; plain-text stdout alternative | §5 | ☐ |
+| V-07 | JSON output `hookSpecificOutput.additionalContext` for SessionStart; plain-text stdout alternative | §5 | ◐ Win 2026-12-06: the JSON form reached the model intact. Plain-text form not tested. |
 | V-08 | Exit-code semantics for SessionStart (0, 2, other) and stderr visibility | §5 | ☐ |
 | V-09 | Size limit for injected context | §5 | ☐ |
-| V-10 | Session environment export mechanism (`CLAUDE_ENV_FILE` or equivalent) | [SESSION_TRACKING.md §3.2](SESSION_TRACKING.md#32-linking-cli-calls-to-the-claude-session) | ☐ |
+| V-10 | Session environment export mechanism (`CLAUDE_ENV_FILE` or equivalent), and whether it reaches PowerShell tool commands on Windows | [SESSION_TRACKING.md §3.2](SESSION_TRACKING.md#32-linking-cli-calls-to-the-claude-session) | ◐ Win 2026-12-06: `CLAUDE_ENV_FILE` is provided. The `export` line reaches Bash tool commands, and after `/clear` the newest line wins. Not visible to `$env:` in PowerShell. |
 | V-11 | `session_id` stability across `resume` and `/clear` | [SESSION_TRACKING.md §3.1](SESSION_TRACKING.md#31-claude-code) | ☐ |
-| V-12 | Skill location, `SKILL.md` frontmatter (`name`, `description`), invocation as `/reposense`, argument passing | §6 | ☐ |
-| V-13 | `allowed-tools` syntax for pre-approving `reposense` commands | §6.2 | ☐ |
-| V-14 | Shell used to run hook commands on Windows; `PATH` available to hooks | §4.1, [OQ-06](../DECISIONS.md#open-technical-questions) | ☐ |
+| V-12 | Skill location, `SKILL.md` frontmatter (`name`, `description`), invocation as `/reposense`, argument passing | §6 | ◐ Win 2026-12-06: project `.claude/skills/reposense/SKILL.md` loads, `/reposense` invokes it, and Claude also chose it on its own for "since last session". Argument passing not checked. |
+| V-13 | `allowed-tools` syntax for pre-approving `reposense` commands | §6.2 | ◐ Win 2026-12-06: Claude Code reported "1 tool allowed" for the skill, so the field is parsed. Pre-approval itself was masked by auto mode. |
+| V-14 | Shell used to run hook commands on Windows; `PATH` available to hooks | §4.1, [OQ-06](../DECISIONS.md#open-technical-questions) | ◐ Win 2026-12-06: the quoted absolute form `"<node.exe>" "<…/dist/cli/index.js>" hook claude-session-start` runs. Shell and `PATH` not inspected. |
 | V-15 | Whether `settings.json` may contain comments | §7 | ☐ |
 | V-16 | Behavior when the hook command is missing or fails (session continues?) | §8 | ☐ |
 | V-17 | Whether Claude Code plugins are a better distribution vehicle for hook + skill (Future option) | §11 | ☐ |

@@ -231,13 +231,17 @@ Installs the SessionStart hook and the `/reposense` skill ([CLAUDE_INTEGRATION.m
 
 ```text
 $ reposense install claude --dry-run
-Plan (scope: user)
-  modify  ~/.claude/settings.json
-          + hooks.SessionStart[]: { type: "command", command: "reposense hook claude-session-start", timeout: 10 }
-  create  ~/.claude/skills/reposense/SKILL.md  (pre-approves read-only "reposense" commands)
-  backup  ~/.local/share/reposense/backups/claude-settings-user-20261206T101500Z.json
+Install plan (scope: user)
+  modify    ~/.claude/settings.json
+            + hooks.SessionStart[]: { type: "command", command: "reposense hook claude-session-start", timeout: 10 }
+  backup    ~/.local/share/reposense/backups/claude-settings-user-20261206T101500Z.json
+            copy of the current settings file
+  create    ~/.claude/skills/reposense/SKILL.md
+            the /reposense skill (pre-approves read-only "reposense" commands)
 Dry run: no files written.
 ```
+
+Without `--yes` and `--dry-run`, a terminal prompts `Proceed? [y/N]`; when stdin is not a terminal the command exits 2. Re-running an install that is already current prints "Nothing to change." and writes nothing. A `SKILL.md` that RepoSense did not install (or that was edited since) is never overwritten; the plan shows it as `skip` with a warning. If `reposense` is not on `PATH`, the hook command is written in absolute form (`"<node>" "<…/dist/cli/index.js>" hook claude-session-start`).
 
 Errors (exit 6): settings file is not valid JSON; target is a symlink outside its expected location; permission denied; write failed. In all cases the original file is unchanged.
 
@@ -255,7 +259,7 @@ Nothing installed → exit 0 with "RepoSense is not installed for Claude Code (s
 
 ## `reposense hook claude-session-start` (internal)
 
-Called by Claude Code; not intended for direct use. Reads SessionStart JSON on stdin and writes the hook response on stdout. Always exits 0. Accepts `--debug` (logs to stderr). See [CLAUDE_INTEGRATION.md §4–5](CLAUDE_INTEGRATION.md#4-sessionstart-behavior).
+Called by Claude Code; not intended for direct use. Reads SessionStart JSON on stdin and writes the hook response on stdout. Always exits 0. Accepts `--debug` (logs to stderr). Budget: `hook.budgetMs` (default 5000) for the whole run and `hook.commandTimeoutMs` (default 3000) per Git command; on budget expiry it emits a one-line `complete="false"` notice. `source: "compact"` re-emits context without recording; `REPOSENSE_NO_RECORD=1` disables recording; `REPOSENSE_DISABLE=1`, invalid stdin, or a directory outside a repository produce no output. See [CLAUDE_INTEGRATION.md §4–5](CLAUDE_INTEGRATION.md#4-sessionstart-behavior).
 
 Manual test:
 

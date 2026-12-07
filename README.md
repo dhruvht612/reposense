@@ -186,10 +186,8 @@ reposense/
 │   ├── config/
 │   ├── formatters/       # terminal, json, markdown, claude
 │   ├── integrations/
-│   │   └── claude/       # hook, installer
+│   │   └── claude/       # hook, installer, embedded /reposense skill template
 │   └── schemas/          # Zod schemas = types
-├── templates/
-│   └── claude/           # /reposense skill template
 ├── tests/
 ├── docs/
 ├── package.json

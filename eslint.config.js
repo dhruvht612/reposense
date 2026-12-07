@@ -141,11 +141,12 @@ export default tseslint.config(
       ],
     },
   },
-  // Test fixtures may use execa/git directly (TESTING.md §5.1); production boundaries still apply.
+  // Test fixtures may use execa/git directly (TESTING.md §5.1) and must reach src/integrations to
+  // test it; the core-boundary patterns apply to production code only.
   {
     files: ['tests/**/*.ts'],
     rules: {
-      'no-restricted-imports': ['error', { paths: [forbiddenSqlite], patterns: boundaryRules }],
+      'no-restricted-imports': ['error', { paths: [forbiddenSqlite] }],
     },
   },
 );

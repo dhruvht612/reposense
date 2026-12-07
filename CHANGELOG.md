@@ -17,6 +17,12 @@ No version of RepoSense has been released yet.
 - Session foundation (`src/session/`, `src/storage/`): SQLite storage with the initial migration, session identity/baseline selection, scan recording (`scan --no-record` disables it), conservative session diffing, and `since-last-session`. Session comparison uses Git ancestry when available and otherwise reports changed refs conservatively.
 - Zod schemas and report contracts (`src/schemas/`) shared by every command and formatter.
 - Synthetic-repository integration tests for the Git runner and `scan`, plus parser/input unit tests.
+- Claude Code integration (`src/integrations/claude/`): `reposense install claude` and `reposense uninstall claude` with `--scope user|project`, `--dry-run`, `--yes`, `--no-hook` and `--no-skill`. The installer merges into existing `settings.json` without touching other keys, refuses symlinked targets, backs up before writing, writes atomically, keeps indentation and line endings, records a manifest, and never overwrites a `SKILL.md` it did not install. Uninstall removes only what the manifest says RepoSense added.
+- Hardened `hook claude-session-start`: a total time budget (`hook.budgetMs`, default 5000 ms) and a per-command Git timeout (`hook.commandTimeoutMs`, default 3000 ms); `startup`/`resume`/`clear`/`compact` handling; scans recorded against the Claude session (`clear` starts a new RepoSense session, `compact` records nothing); `REPOSENSE_NO_RECORD`; and `REPOSENSE_SESSION_ID` exported through `CLAUDE_ENV_FILE` when it is provided. It stays silent outside repositories and on invalid input. The Claude Code protocol details are still marked [VERIFY].
+
+### Fixed
+
+- Session comparison read stored scans with their raw SQLite column names (`started_at`, `ref_name`) instead of the camelCase fields the code expects. As a result, `since-last-session`, the hook's "since last session" section, and the dashboard's sessions page showed the baseline as "unknown" and reported every branch as both added and deleted. `--scan <id>` was also always rejected. Every storage read now maps columns to camelCase.
 
 ### Changed
 

@@ -169,13 +169,13 @@ The skill contains instructions only, no scripts. Template source: embedded in `
 
 ### 6.2 `SKILL.md` template (draft)
 
-Frontmatter fields **[VERIFY: `name`, `description`, and whether/how `allowed-tools` pre-approves commands]**:
+Frontmatter fields `name`, `description` and `allowed-tools` are documented. `allowed-tools` takes a space- or comma-separated string, and the documented Bash prefix form is `Bash(<cmd> *)`. The colon form `Bash(reposense:*)`, used before 2026-12-07, is not documented. Unknown frontmatter fields are ignored silently, so field names must match exactly (V-12, V-13; checked against the official skills page 2026-12-07). The installed text is in `src/integrations/claude/skill-template.ts`; the draft below shows its shape:
 
 ```markdown
 ---
 name: reposense
 description: Analyze this Git repository with RepoSense: current branch state, uncommitted work, branches behind or diverged from the default branch, recent commits, and what changed since the last session. Use before starting code changes, when switching branches, or when the user asks about branch status or recent repository activity.
-allowed-tools: Bash(reposense:*)
+allowed-tools: Bash(reposense *)
 ---
 
 # RepoSense repository analysis
@@ -286,30 +286,48 @@ Further scenarios: [TROUBLESHOOTING.md](TROUBLESHOOTING.md) — *Claude hook not
 
 Each item must be verified against official Claude Code documentation **and** a real installation on Windows, macOS and Linux, and the result recorded (date, Claude Code version, source link) in this section before Phase 4 is complete ([PRD.md §21](../PRD.md#21-release-criteria-v010)).
 
-◐ = confirmed on one platform in a real Claude Code session (Claude Code version not recorded); still needs the official docs and macOS/Linux.
+Legend:
+- **◐ Win:** confirmed in a real Claude Code session on Windows 11 (Claude Code version not recorded).
+- **✅ Docs:** stated in the official docs, read 2026-12-07 on code.claude.com: [hooks](https://code.claude.com/docs/en/hooks), [skills](https://code.claude.com/docs/en/skills), [settings](https://code.claude.com/docs/en/settings), [plugins reference](https://code.claude.com/docs/en/plugins-reference).
+- **☐:** not yet confirmed by either.
 
-| # | Item | Assumption in this document | Verified |
+macOS and Linux sessions are still pending for every item.
+
+| # | Item | Docs (2026-12-07) | Real session |
 |---|---|---|---|
-| V-01 | Settings file locations and precedence for user and project scope | §2 | ◐ Win 2026-12-06: project-scope `<repo>/.claude/settings.json` is loaded (after trusting the folder). User scope and precedence not checked. |
-| V-02 | `hooks.SessionStart` entry shape (`matcher` optional, `hooks[]`, `type: "command"`, `command`, `timeout`) | §4.1 | ◐ Win 2026-12-06: an entry without `matcher` (`type: "command"`, `command`, `timeout: 10`) runs at startup. |
-| V-03 | Matcher values for SessionStart (`startup`, `resume`, `clear`, `compact`) and omitted-matcher behavior | §4.1 | ◐ Win 2026-12-06: with no matcher, the hook runs on `startup` and on `/clear` (`source: "clear"` received). `resume` and `compact` not checked. |
-| V-04 | `timeout` unit and default | §4.1 | ☐ |
-| V-05 | Stdin fields: `session_id`, `cwd`, `source`, `hook_event_name`, `transcript_path` | §4.2 | ◐ Win 2026-12-06: `cwd` is received and correct (the scan targeted the session folder); `hook_event_name` passed the check. Other fields not inspected. |
-| V-06 | `CLAUDE_PROJECT_DIR` availability in hook environment | §4.2 | ☐ |
-| V-07 | JSON output `hookSpecificOutput.additionalContext` for SessionStart; plain-text stdout alternative | §5 | ◐ Win 2026-12-06: the JSON form reached the model intact. Plain-text form not tested. |
-| V-08 | Exit-code semantics for SessionStart (0, 2, other) and stderr visibility | §5 | ☐ |
-| V-09 | Size limit for injected context | §5 | ☐ |
-| V-10 | Session environment export mechanism (`CLAUDE_ENV_FILE` or equivalent), and whether it reaches PowerShell tool commands on Windows | [SESSION_TRACKING.md §3.2](SESSION_TRACKING.md#32-linking-cli-calls-to-the-claude-session) | ◐ Win 2026-12-06: `CLAUDE_ENV_FILE` is provided. The `export` line reaches Bash tool commands, and after `/clear` the newest line wins. Not visible to `$env:` in PowerShell. |
-| V-11 | `session_id` stability across `resume` and `/clear` | [SESSION_TRACKING.md §3.1](SESSION_TRACKING.md#31-claude-code) | ☐ |
-| V-12 | Skill location, `SKILL.md` frontmatter (`name`, `description`), invocation as `/reposense`, argument passing | §6 | ◐ Win 2026-12-06: project `.claude/skills/reposense/SKILL.md` loads, `/reposense` invokes it, and Claude also chose it on its own for "since last session". Argument passing not checked. |
-| V-13 | `allowed-tools` syntax for pre-approving `reposense` commands | §6.2 | ◐ Win 2026-12-06: Claude Code reported "1 tool allowed" for the skill, so the field is parsed. Pre-approval itself was masked by auto mode. |
-| V-14 | Shell used to run hook commands on Windows; `PATH` available to hooks | §4.1, [OQ-06](../DECISIONS.md#open-technical-questions) | ◐ Win 2026-12-06: the quoted absolute form `"<node.exe>" "<…/dist/cli/index.js>" hook claude-session-start` runs. Shell and `PATH` not inspected. |
-| V-15 | Whether `settings.json` may contain comments | §7 | ☐ |
-| V-16 | Behavior when the hook command is missing or fails (session continues?) | §8 | ☐ |
-| V-17 | Whether Claude Code plugins are a better distribution vehicle for hook + skill (Future option) | §11 | ☐ |
+| V-01 | Settings file locations and precedence for user and project scope | ✅ User `~/.claude/settings.json` (Windows: `%USERPROFILE%\.claude`, movable with `CLAUDE_CONFIG_DIR`). Project `.claude/settings.json`. Project-local `.claude/settings.local.json`. Precedence, highest first: managed, `--settings`, project local, project, user. Lists such as `permissions.allow` merge across files. Hook merging is not stated in the pages read. | ◐ Win: the project file is loaded after trusting the folder. |
+| V-02 | `hooks.SessionStart` entry shape | ✅ Event → matcher group → `hooks[]`. `matcher` is optional. Command hooks take `type`, `command`, and optionally `args`, `timeout`, `shell`, `onFailure`, `statusMessage`, `once`, `if`. | ◐ Win: an entry without a matcher runs. |
+| V-03 | SessionStart matcher values; omitted matcher | ✅ `startup`, `resume` (`--resume`, `--continue`, `/resume`), `clear`, `compact`, **`fork`**. Omitted, `""` or `"*"` match all. RepoSense treats `fork` and any unknown source as `startup`. | ◐ Win: `startup` and `clear`. |
+| V-04 | `timeout` unit and default | ✅ Seconds; default 600 for command hooks. RepoSense installs `timeout: 10`. | — |
+| V-05 | Stdin fields | ✅ Common fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name`, `permission_mode`, plus others. SessionStart adds `source` and sometimes `model`. | ◐ Win: `cwd` correct. |
+| V-06 | `CLAUDE_PROJECT_DIR` in the hook environment | ✅ Set to the project root where the session started; it stays at the original root inside a worktree. | — |
+| V-07 | Output form | ✅ `hookSpecificOutput.additionalContext` is accepted, and plain-text stdout is also added as context. | ◐ Win: the JSON form reaches the model. |
+| V-08 | Exit codes and stderr | ✅ Exit 0: stdout becomes context, and stderr is never shown to Claude. Exit 2 or other codes: the session still starts, and stderr appears under a "hook failed" notice. RepoSense always exits 0. | — |
+| V-09 | Size limit for injected context | ✅ 10,000 characters each for `additionalContext` and plain stdout. Longer output is saved to a file, and Claude gets the path plus a 2,000-character preview. RepoSense's default `claude.maxChars` is 4,000. | — |
+| V-10 | `CLAUDE_ENV_FILE` | ✅ Provided to SessionStart (and Setup, CwdChanged, FileChanged). Append `export` lines; each Bash tool command runs the file first. PowerShell (v2.1.296+) copies only plain assignments, so it does not pick up `export` lines. | ◐ Win: reaches Bash, not PowerShell. |
+| V-11 | `session_id` across `resume` and `/clear` | ☐ Not documented. RepoSense's `#clear-<timestamp>` suffix keeps `clear` correct either way. | ☐ |
+| V-12 | Skill location, frontmatter, invocation | ✅ `~/.claude/skills/<name>/SKILL.md` or `.claude/skills/<name>/SKILL.md`. `name` and `description` are fields. Unknown fields are ignored silently. Plugin skills are invoked as `/<plugin>:<skill>`. | ◐ Win: `/reposense` loads and runs. |
+| V-13 | `allowed-tools` syntax | ✅ The documented prefix form is `Bash(<cmd> *)`. **Changed 2026-12-07** from the undocumented `Bash(reposense:*)` to `Bash(reposense *)`. | ◐ Win: the field is parsed ("1 tool allowed"). |
+| V-14 | Windows shell; `PATH` | ✅ Command hooks run in Git Bash on Windows, or in PowerShell when Git Bash isn't installed. A hook inherits the parent environment. Exec form (`args`) needs a real `.exe`. | ◐ Win: the quoted `"node.exe" "…\index.js"` form runs. |
+| V-15 | Comments in `settings.json` | ✅ Strict JSON: comments or trailing commas are a settings error. This matches RepoSense refusing such files (exit 6). | — |
+| V-16 | Missing or failing hook command | ✅ The session continues (non-zero exits never block SessionStart); stderr is shown in a "hook failed" notice. | ☐ |
+| V-17 | Plugins as the distribution vehicle | ✅ Plugins bundle `hooks/hooks.json`, `skills/` and `bin/` and are installed through a marketplace. Open issue: no documented install/build step for native modules ([§11](#11-future-work)). | ☐ |
 
 ## 11. Future Work
 
-- **Claude Code plugin distribution** — package the hook and skill as a Claude Code plugin instead of editing settings, if the plugin mechanism supports both (V-17). Requires a decision record.
+- **Claude Code plugin distribution** (V-17). This requires a decision record before implementation. The plugin mechanism supports everything RepoSense needs (official [plugins reference](https://code.claude.com/docs/en/plugins-reference), read 2026-12-07):
+
+  | Piece | Plugin form |
+  |---|---|
+  | Manifest | `.claude-plugin/plugin.json`. Only `name` is required (kebab-case, e.g. `reposense`). Optional: `version`, `description`, `author`, `license`, `engines`. Check it with `claude plugin validate`. |
+  | Hook | `hooks/hooks.json`: the settings event map wrapped in `{ "hooks": { ... } }`. The command is `node "${CLAUDE_PLUGIN_ROOT}/dist/cli/index.js" hook claude-session-start`. On Windows, use `node` with a script path rather than a `.cmd` shim. |
+  | Skill | `skills/reposense/SKILL.md`, invoked as `/reposense:reposense` (plugin skills are namespaced). |
+  | CLI for the skill | A `bin/reposense` launcher: plugin `bin/` is on the Bash tool's `PATH` while the plugin is enabled, so the skill's `reposense …` commands work without `npm link`. |
+  | Persistent data | `${CLAUDE_PLUGIN_DATA}` (`~/.claude/plugins/data/<id>/`) survives updates; `${CLAUDE_PLUGIN_ROOT}` changes on every update. RepoSense's own home directory can stay where it is. |
+  | Distribution | `.claude-plugin/marketplace.json` in the GitHub repo. Users run `claude plugin marketplace add dhruvht612/reposense`, then `claude plugin install reposense@<marketplace>`; disable or remove it with `/plugin` or `claude plugin disable`. |
+
+  **Blocker: native SQLite.** The docs describe no install or build step for plugins, so a per-platform `better-sqlite3` binary would have to be shipped, or installed some other way. The alternative is Node's built-in `node:sqlite`, which needs no native build. It works unflagged on Node 22.19 but prints an `ExperimentalWarning` to stderr. Replacing `better-sqlite3` changes a recorded decision ([TECHNICAL_SPEC.md §4](../TECHNICAL_SPEC.md#4-dependency-responsibilities)), so it needs an ADR.
+
+  With the plugin, `install claude` / `uninstall claude` would remain for npm users. The plugin would replace them for Claude Code users.
 - **Context refresh** — additional hook events (for example after a long idle period) if Claude Code offers suitable events.
 - **MCP server** — an agent-agnostic integration reusing the JSON report ([ADR-0004](decisions/0004-claude-code-first-integration.md)).

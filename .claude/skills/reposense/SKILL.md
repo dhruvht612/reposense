@@ -1,7 +1,7 @@
 ---
 name: reposense
 description: Analyze this Git repository with RepoSense (read-only). Use before coding, when switching branches, or when asked about branch status, uncommitted work, drift from default branch, recent commits, or what changed since the last session.
-allowed-tools: Bash(reposense:*), Bash(node dist/cli/index.js:*)
+allowed-tools: Bash(reposense *), Bash(node dist/cli/index.js *)
 ---
 
 # RepoSense repository analysis

@@ -22,6 +22,7 @@ No version of RepoSense has been released yet.
 
 ### Fixed
 
+- The `/reposense` skill now pre-approves commands with the documented `allowed-tools: Bash(reposense *)`, replacing the undocumented `Bash(reposense:*)`. Re-running `reposense install claude` updates an unmodified installed skill.
 - Session comparison read stored scans with their raw SQLite column names (`started_at`, `ref_name`) instead of the camelCase fields the code expects. As a result, `since-last-session`, the hook's "since last session" section, and the dashboard's sessions page showed the baseline as "unknown" and reported every branch as both added and deleted. `--scan <id>` was also always rejected. Every storage read now maps columns to camelCase.
 
 ### Changed

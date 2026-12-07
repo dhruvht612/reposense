@@ -3,7 +3,7 @@
 export const SKILL_TEMPLATE = `---
 name: reposense
 description: Analyze this Git repository with RepoSense - current branch state, uncommitted work, branches behind or diverged from the default branch, recent commits, and what changed since the last session. Use before starting code changes, when switching branches, or when the user asks about branch status or recent repository activity.
-allowed-tools: Bash(reposense:*)
+allowed-tools: Bash(reposense *)
 ---
 
 # RepoSense repository analysis

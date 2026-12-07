@@ -38,7 +38,7 @@ describe('install claude', () => {
     });
     const skill = await readFile(targets.skillPath, 'utf8');
     expect(skill).toBe(SKILL_TEMPLATE);
-    expect(skill).toMatch(/^---\nname: reposense\ndescription: .+\nallowed-tools: Bash\(reposense:\*\)\n---\n/);
+    expect(skill).toMatch(/^---\nname: reposense\ndescription: .+\nallowed-tools: Bash\(reposense \*\)\n---\n/);
     const manifest = await readJson(targets.manifestPath);
     expect(manifest).toMatchObject({ scope: 'user', hookCommand: CMD, createdHooks: true, createdSessionStart: true });
   });

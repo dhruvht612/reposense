@@ -1,0 +1,433 @@
+import type Database from 'better-sqlite3';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { RepoSenseError } from '../schemas/errors.js';
+import type { Finding, ScanReport } from '../schemas/report.js';
+import { newId } from './db.js';
+
+export type SessionSource = 'cli' | 'claude' | 'env' | 'dashboard';
+export type ScanTrigger =
+  | 'cli-scan'
+  | 'cli-since-last-session'
+  | 'claude-startup'
+  | 'claude-resume'
+  | 'claude-clear'
+  | 'dashboard-scan';
+
+export interface DbRepository {
+  id: string;
+  commonDir: string;
+  commonDirKey: string;
+  displayName: string;
+  rootCommits: string | null;
+  originUrlHash: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+}
+
+export interface DbWorktree {
+  id: string;
+  repositoryId: string;
+  path: string;
+  pathKey: string;
+  isMain: number;
+  createdAt: string;
+  lastSeenAt: string;
+}
+
+export interface DbSession {
+  id: string;
+  repositoryId: string;
+  worktreeId: string;
+  source: SessionSource;
+  externalId: string | null;
+  startedAt: string;
+  lastActivityAt: string;
+}
+
+export interface DbScan {
+  id: string;
+  sessionId: string;
+  worktreeId: string;
+  trigger: ScanTrigger;
+  startedAt: string;
+  durationMs: number;
+  complete: number;
+  toolVersion: string;
+  reportSchemaVersion: string;
+  headBranch: string | null;
+  headOid: string | null;
+  headDetached: number;
+  defaultBranch: string | null;
+  defaultComparisonRef: string | null;
+  defaultComparisonOid: string | null;
+  operation: string;
+  stagedCount: number;
+  unstagedCount: number;
+  untrackedCount: number | null;
+  conflictedCount: number;
+  lastFetchAt: string | null;
+  branchesSkipped: number;
+}
+
+export interface DbScanRef {
+  scanId: string;
+  refName: string;
+  oid: string;
+  upstreamRef: string | null;
+  upstreamState: 'tracking' | 'none' | 'gone' | null;
+  upstreamAhead: number | null;
+  upstreamBehind: number | null;
+  baseAhead: number | null;
+  baseBehind: number | null;
+  mergedIntoDefault: number | null;
+  tipCommittedAt: string | null;
+}
+
+export interface DbScanPath {
+  scanId: string;
+  path: string;
+  category: 'staged' | 'unstaged' | 'untracked' | 'conflicted';
+}
+
+export interface Snapshot {
+  scan: DbScan;
+  refs: DbScanRef[];
+  paths: DbScanPath[];
+}
+
+/** Normalizes a path for identity comparison (DATA_MODEL.md 3). */
+export function normalizePathKey(p: string): string {
+  const normalized = path.normalize(p);
+  return process.platform === 'win32' || process.platform === 'darwin' ? normalized.toLowerCase() : normalized;
+}
+
+export function nowIso(): string {
+  return new Date().toISOString();
+}
+
+export function hashOriginUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  // URL should already be credential-free; hash normalized value.
+  const normalized = url.trim();
+  if (!normalized) return null;
+  return createHash('sha256').update(normalized).digest('hex');
+}
+
+function asBool(v: boolean): number {
+  return v ? 1 : 0;
+}
+
+export function upsertRepository(
+  db: Database.Database,
+  input: { commonDir: string; displayName: string; rootCommits?: string[] | null; originUrlHash?: string | null; now?: string },
+): DbRepository {
+  const now = input.now ?? nowIso();
+  const commonDirKey = normalizePathKey(input.commonDir);
+  const existing = db
+    .prepare('SELECT * FROM repositories WHERE common_dir_key = ?')
+    .get(commonDirKey) as DbRepository | undefined;
+  if (existing) {
+    db.prepare(
+      `UPDATE repositories SET common_dir = ?, display_name = ?, root_commits = COALESCE(?, root_commits), origin_url_hash = COALESCE(?, origin_url_hash), last_seen_at = ? WHERE id = ?`,
+    ).run(
+      input.commonDir,
+      input.displayName,
+      input.rootCommits ? JSON.stringify(input.rootCommits.slice(0, 5)) : null,
+      input.originUrlHash ?? null,
+      now,
+      existing.id,
+    );
+    return db.prepare('SELECT * FROM repositories WHERE id = ?').get(existing.id) as DbRepository;
+  }
+  const row: DbRepository = {
+    id: newId(),
+    commonDir: input.commonDir,
+    commonDirKey,
+    displayName: input.displayName,
+    rootCommits: input.rootCommits?.length ? JSON.stringify(input.rootCommits.slice(0, 5)) : null,
+    originUrlHash: input.originUrlHash ?? null,
+    createdAt: now,
+    lastSeenAt: now,
+  };
+  db.prepare(
+    `INSERT INTO repositories (id, common_dir, common_dir_key, display_name, root_commits, origin_url_hash, created_at, last_seen_at)
+     VALUES (@id, @commonDir, @commonDirKey, @displayName, @rootCommits, @originUrlHash, @createdAt, @lastSeenAt)`,
+  ).run(row);
+  return row;
+}
+
+export function upsertWorktree(
+  db: Database.Database,
+  input: { repositoryId: string; path: string; isMain: boolean; now?: string },
+): DbWorktree {
+  const now = input.now ?? nowIso();
+  const pathKey = normalizePathKey(input.path);
+  const existing = db
+    .prepare('SELECT * FROM worktrees WHERE repository_id = ? AND path_key = ?')
+    .get(input.repositoryId, pathKey) as DbWorktree | undefined;
+  if (existing) {
+    db.prepare('UPDATE worktrees SET path = ?, is_main = ?, last_seen_at = ? WHERE id = ?').run(
+      input.path,
+      asBool(input.isMain),
+      now,
+      existing.id,
+    );
+    return db.prepare('SELECT * FROM worktrees WHERE id = ?').get(existing.id) as DbWorktree;
+  }
+  const row: DbWorktree = {
+    id: newId(),
+    repositoryId: input.repositoryId,
+    path: input.path,
+    pathKey,
+    isMain: asBool(input.isMain),
+    createdAt: now,
+    lastSeenAt: now,
+  };
+  db.prepare(
+    `INSERT INTO worktrees (id, repository_id, path, path_key, is_main, created_at, last_seen_at)
+     VALUES (@id, @repositoryId, @path, @pathKey, @isMain, @createdAt, @lastSeenAt)`,
+  ).run(row);
+  return row;
+}
+
+export function resolveSession(
+  db: Database.Database,
+  input: { repositoryId: string; worktreeId: string; source: SessionSource; externalId?: string | null; now?: string },
+): DbSession {
+  const now = input.now ?? nowIso();
+  const externalId = input.externalId?.trim() || null;
+  if (externalId) {
+    // Session ID is stored as opaque string (max 200 chars, control chars rejected).
+    if (externalId.length > 200 || /[\x00-\x1f\x7f]/.test(externalId)) {
+      throw new RepoSenseError('E_INVALID_INPUT', 'session id contains invalid characters');
+    }
+    const existing = db
+      .prepare('SELECT * FROM sessions WHERE worktree_id = ? AND external_id = ?')
+      .get(input.worktreeId, externalId) as DbSession | undefined;
+    if (existing) {
+      db.prepare('UPDATE sessions SET last_activity_at = ?, source = ? WHERE id = ?').run(now, input.source, existing.id);
+      return db.prepare('SELECT * FROM sessions WHERE id = ?').get(existing.id) as DbSession;
+    }
+    const row: DbSession = {
+      id: newId(),
+      repositoryId: input.repositoryId,
+      worktreeId: input.worktreeId,
+      source: input.source,
+      externalId,
+      startedAt: now,
+      lastActivityAt: now,
+    };
+    db.prepare(
+      `INSERT INTO sessions (id, repository_id, worktree_id, source, external_id, started_at, last_activity_at)
+       VALUES (@id, @repositoryId, @worktreeId, @source, @externalId, @startedAt, @lastActivityAt)`,
+    ).run(row);
+    return row;
+  }
+  // Plain CLI: one-scan session.
+  const row: DbSession = {
+    id: newId(),
+    repositoryId: input.repositoryId,
+    worktreeId: input.worktreeId,
+    source: input.source,
+    externalId: null,
+    startedAt: now,
+    lastActivityAt: now,
+  };
+  db.prepare(
+    `INSERT INTO sessions (id, repository_id, worktree_id, source, external_id, started_at, last_activity_at)
+     VALUES (@id, @repositoryId, @worktreeId, @source, @externalId, @startedAt, @lastActivityAt)`,
+  ).run(row);
+  return row;
+}
+
+export interface InsertScanInput {
+  sessionId: string;
+  worktreeId: string;
+  trigger: ScanTrigger;
+  report: ScanReport;
+  refs: DbScanRef[];
+  paths?: DbScanPath[];
+  findings?: Finding[];
+  defaultComparisonOid?: string | null;
+}
+
+export function insertScan(db: Database.Database, input: InsertScanInput): DbScan {
+  const scan: DbScan = {
+    id: newId(),
+    sessionId: input.sessionId,
+    worktreeId: input.worktreeId,
+    trigger: input.trigger,
+    startedAt: input.report.generatedAt,
+    durationMs: input.report.durationMs,
+    complete: asBool(input.report.complete),
+    toolVersion: input.report.tool.version,
+    reportSchemaVersion: input.report.schemaVersion,
+    headBranch: input.report.head.branch,
+    headOid: input.report.head.oid,
+    headDetached: asBool(input.report.head.detached),
+    defaultBranch: input.report.defaultBranch.name,
+    defaultComparisonRef: input.report.defaultBranch.comparisonRef,
+    defaultComparisonOid: input.defaultComparisonOid ?? null,
+    operation: input.report.operation.state,
+    stagedCount: input.report.workingTree.counts.staged,
+    unstagedCount: input.report.workingTree.counts.unstaged,
+    untrackedCount: input.report.workingTree.untrackedScanned ? input.report.workingTree.counts.untracked : null,
+    conflictedCount: input.report.workingTree.counts.conflicted,
+    lastFetchAt: input.report.remoteFreshness.lastFetchAt,
+    branchesSkipped: input.report.branchesSkipped,
+  };
+
+  const insert = db.transaction(() => {
+    db.prepare(
+      `INSERT INTO scans (
+        id, session_id, worktree_id, trigger, started_at, duration_ms, complete, tool_version, report_schema_version,
+        head_branch, head_oid, head_detached, default_branch, default_comparison_ref, default_comparison_oid,
+        operation, staged_count, unstaged_count, untracked_count, conflicted_count, last_fetch_at, branches_skipped
+      ) VALUES (
+        @id, @sessionId, @worktreeId, @trigger, @startedAt, @durationMs, @complete, @toolVersion, @reportSchemaVersion,
+        @headBranch, @headOid, @headDetached, @defaultBranch, @defaultComparisonRef, @defaultComparisonOid,
+        @operation, @stagedCount, @unstagedCount, @untrackedCount, @conflictedCount, @lastFetchAt, @branchesSkipped
+      )`,
+    ).run(scan);
+
+    if (input.refs.length > 0) {
+      const stmt = db.prepare(
+        `INSERT OR REPLACE INTO scan_refs (
+          scan_id, ref_name, oid, upstream_ref, upstream_state, upstream_ahead, upstream_behind,
+          base_ahead, base_behind, merged_into_default, tip_committed_at
+        ) VALUES (@scanId, @refName, @oid, @upstreamRef, @upstreamState, @upstreamAhead, @upstreamBehind, @baseAhead, @baseBehind, @mergedIntoDefault, @tipCommittedAt)`,
+      );
+      for (const ref of input.refs) stmt.run({ ...ref, scanId: scan.id });
+    }
+
+    if (input.paths && input.paths.length > 0) {
+      const stmt = db.prepare(
+        `INSERT OR REPLACE INTO scan_paths (scan_id, path, category) VALUES (@scanId, @path, @category)`,
+      );
+      for (const p of input.paths) stmt.run({ ...p, scanId: scan.id });
+    }
+
+    const findings = input.findings ?? input.report.findings;
+    if (findings.length > 0) {
+      const stmt = db.prepare(
+        `INSERT INTO findings (scan_id, code, severity, subject, message) VALUES (?, ?, ?, ?, ?)`,
+      );
+      for (const f of findings) {
+        stmt.run(scan.id, f.code, f.severity, f.subject.name, f.message);
+      }
+    }
+
+    db.prepare('UPDATE sessions SET last_activity_at = ? WHERE id = ?').run(scan.startedAt, scan.sessionId);
+    return scan;
+  });
+
+  return insert();
+}
+
+export function getScanById(db: Database.Database, scanId: string): DbScan | null {
+  return (db.prepare('SELECT * FROM scans WHERE id = ?').get(scanId) as DbScan | undefined) ?? null;
+}
+
+export function getScanSnapshot(db: Database.Database, scanId: string): Snapshot | null {
+  const scan = getScanById(db, scanId);
+  if (!scan) return null;
+  const refs = db.prepare('SELECT * FROM scan_refs WHERE scan_id = ? ORDER BY ref_name').all(scanId) as DbScanRef[];
+  const paths = db.prepare('SELECT * FROM scan_paths WHERE scan_id = ? ORDER BY category, path').all(scanId) as DbScanPath[];
+  return { scan, refs, paths };
+}
+
+export interface BaselineOptions {
+  worktreeId: string;
+  repositoryId: string;
+  currentSessionId?: string | null;
+  trigger: ScanTrigger;
+  scanId?: string;
+  sessionId?: string;
+}
+
+/**
+ * Selects baseline scan per SESSION_TRACKING.md 4.
+ * Returns null when no baseline exists.
+ */
+export function selectBaselineScan(db: Database.Database, options: BaselineOptions): DbScan | null {
+  if (options.scanId) {
+    const scan = getScanById(db, options.scanId);
+    if (!scan) {
+      throw new RepoSenseError('E_INVALID_INPUT', `unknown scan id '${options.scanId}'`, {
+        hint: 'omit --scan to use the latest recorded scan, or pass an id shown by a recorded scan',
+      });
+    }
+    // Must belong to the same repository as the worktree; easiest is to ensure worktree matches repo.
+    const worktree = db.prepare('SELECT repository_id FROM worktrees WHERE id = ?').get(scan.worktreeId) as
+      | { repository_id: string }
+      | undefined;
+    if (!worktree || worktree.repository_id !== options.repositoryId) {
+      throw new RepoSenseError('E_INVALID_INPUT', `scan '${options.scanId}' does not belong to this repository`);
+    }
+    return scan;
+  }
+  if (options.sessionId) {
+    const row = db
+      .prepare(
+        `SELECT * FROM scans WHERE session_id = ? AND worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(options.sessionId, options.worktreeId) as DbScan | undefined;
+    if (!row) {
+      throw new RepoSenseError('E_INVALID_INPUT', `no scans found for session '${options.sessionId}'`, {
+        hint: 'omit --session to use the latest recorded scan for this worktree',
+      });
+    }
+    return row;
+  }
+
+  const currentSessionId = options.currentSessionId ?? null;
+  if (currentSessionId && options.trigger === 'claude-resume') {
+    const sameSession = db
+      .prepare(`SELECT * FROM scans WHERE session_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`)
+      .get(currentSessionId) as DbScan | undefined;
+    if (sameSession) return sameSession;
+  }
+
+  if (currentSessionId) {
+    const row = db
+      .prepare(
+        `SELECT * FROM scans WHERE worktree_id = ? AND session_id != ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(options.worktreeId, currentSessionId) as DbScan | undefined;
+    return row ?? null;
+  }
+
+  const row = db
+    .prepare(`SELECT * FROM scans WHERE worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`)
+    .get(options.worktreeId) as DbScan | undefined;
+  return row ?? null;
+}
+
+export function listScansForWorktree(
+  db: Database.Database,
+  worktreeId: string,
+  limit = 50,
+): DbScan[] {
+  return db
+    .prepare(`SELECT * FROM scans WHERE worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ?`)
+    .all(worktreeId, limit) as DbScan[];
+}
+
+export function listSessionsForWorktree(
+  db: Database.Database,
+  worktreeId: string,
+  limit = 50,
+): DbSession[] {
+  return db
+    .prepare(`SELECT * FROM sessions WHERE worktree_id = ? ORDER BY last_activity_at DESC, rowid DESC LIMIT ?`)
+    .all(worktreeId, limit) as DbSession[];
+}
+
+export function getRepositoryByCommonDir(db: Database.Database, commonDir: string): DbRepository | null {
+  return (
+    (db.prepare('SELECT * FROM repositories WHERE common_dir_key = ?').get(normalizePathKey(commonDir)) as
+      | DbRepository
+      | undefined) ?? null
+  );
+}

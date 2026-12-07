@@ -1,8 +1,6 @@
 // External input validation (TECHNICAL_SPEC.md §9, SEC-004). Every value that reaches Git or
 // storage from a user, the dashboard API or a config file passes through one of these schemas.
 import { z } from 'zod';
-
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/;
 const HEX_OID = /^[0-9a-fA-F]{4,64}$/;
 const SUFFIX = /^(.*?)((?:[~^][0-9]{0,4})*)$/;
@@ -10,7 +8,7 @@ const SUFFIX = /^(.*?)((?:[~^][0-9]{0,4})*)$/;
 /** Rules equivalent to `git check-ref-format --allow-onelevel` (git-check-ref-format(1)). */
 function isValidRefName(name: string): boolean {
   if (name === '' || name === '@') return name === '@';
-  if (/[\s~^:?*[\]/.test(name)) return false;
+  if (/[\s~^:?*[\\]/.test(name)) return false;
   if (name.includes('..') || name.includes('@{') || name.includes('//')) return false;
   if (name.startsWith('/') || name.endsWith('/') || name.endsWith('.')) return false;
   return name.split('/').every((part) => part !== '' && !part.startsWith('.') && !part.endsWith('.lock'));
@@ -79,3 +77,4 @@ export const FormatSchema = z.enum(['terminal', 'json', 'markdown', 'claude']);
 export type Format = z.infer<typeof FormatSchema>;
 export const BranchSortSchema = z.enum(['recent', 'name', 'behind']);
 export type BranchSort = z.infer<typeof BranchSortSchema>;
+

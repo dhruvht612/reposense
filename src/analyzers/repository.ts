@@ -22,8 +22,8 @@ export interface RepoHandle {
 
 /** Canonical path: realpath, upper-case drive letter on Windows (TECHNICAL_SPEC.md §15). */
 export async function canonicalPath(p: string): Promise<string> {
-  const real = await realpath.native(p);
-  return process.platform === 'win32' ? real.replace(/^[a-z]:/, (d) => d.toUpperCase()) : real;
+  const real = await realpath(p);
+  return process.platform === 'win32' ? real.replace(/^[a-z]:/, (d: string) => d.toUpperCase()) : real;
 }
 
 /** Key for comparing paths: case-insensitive on Windows and macOS. */

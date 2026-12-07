@@ -27,9 +27,7 @@ export function stripUrlCredentials(url: string): string {
 }
 
 // ESC-based sequences (CSI, OSC, other), then remaining C0/C1 controls.
-// eslint-disable-next-line no-control-regex
 const ANSI = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
 
 /** Makes repository text safe for single-line terminal/plain-text output. */
@@ -45,3 +43,4 @@ export function truncate(text: string, max: number): string {
 export function escapeMarkdown(text: string): string {
   return sanitize(text).replace(/([\\|`<>[\]*_])/g, '\\$1');
 }
+

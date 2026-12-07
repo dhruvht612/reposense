@@ -114,6 +114,25 @@ export function hashOriginUrl(url: string | null | undefined): string | null {
   return createHash('sha256').update(normalized).digest('hex');
 }
 
+/**
+ * better-sqlite3 returns rows keyed by column name (snake_case, DATA_MODEL.md) while the Db* types
+ * are camelCase. Every read goes through one()/many() so callers never see raw rows.
+ */
+function camel<T>(row: unknown): T {
+  return Object.fromEntries(
+    Object.entries(row as Record<string, unknown>).map(([k, v]) => [k.replace(/_([a-z])/g, (_m, c: string) => c.toUpperCase()), v]),
+  ) as T;
+}
+
+function one<T>(db: Database.Database, sql: string, ...params: unknown[]): T | undefined {
+  const row: unknown = db.prepare(sql).get(...params);
+  return row === undefined ? undefined : camel<T>(row);
+}
+
+function many<T>(db: Database.Database, sql: string, ...params: unknown[]): T[] {
+  return (db.prepare(sql).all(...params) as unknown[]).map((row) => camel<T>(row));
+}
+
 function asBool(v: boolean): number {
   return v ? 1 : 0;
 }
@@ -124,9 +143,7 @@ export function upsertRepository(
 ): DbRepository {
   const now = input.now ?? nowIso();
   const commonDirKey = normalizePathKey(input.commonDir);
-  const existing = db
-    .prepare('SELECT * FROM repositories WHERE common_dir_key = ?')
-    .get(commonDirKey) as DbRepository | undefined;
+  const existing = one<DbRepository>(db, 'SELECT * FROM repositories WHERE common_dir_key = ?', commonDirKey);
   if (existing) {
     db.prepare(
       `UPDATE repositories SET common_dir = ?, display_name = ?, root_commits = COALESCE(?, root_commits), origin_url_hash = COALESCE(?, origin_url_hash), last_seen_at = ? WHERE id = ?`,
@@ -138,7 +155,7 @@ export function upsertRepository(
       now,
       existing.id,
     );
-    return db.prepare('SELECT * FROM repositories WHERE id = ?').get(existing.id) as DbRepository;
+    return one<DbRepository>(db, 'SELECT * FROM repositories WHERE id = ?', existing.id) ?? existing;
   }
   const row: DbRepository = {
     id: newId(),
@@ -163,9 +180,7 @@ export function upsertWorktree(
 ): DbWorktree {
   const now = input.now ?? nowIso();
   const pathKey = normalizePathKey(input.path);
-  const existing = db
-    .prepare('SELECT * FROM worktrees WHERE repository_id = ? AND path_key = ?')
-    .get(input.repositoryId, pathKey) as DbWorktree | undefined;
+  const existing = one<DbWorktree>(db, 'SELECT * FROM worktrees WHERE repository_id = ? AND path_key = ?', input.repositoryId, pathKey);
   if (existing) {
     db.prepare('UPDATE worktrees SET path = ?, is_main = ?, last_seen_at = ? WHERE id = ?').run(
       input.path,
@@ -173,7 +188,7 @@ export function upsertWorktree(
       now,
       existing.id,
     );
-    return db.prepare('SELECT * FROM worktrees WHERE id = ?').get(existing.id) as DbWorktree;
+    return one<DbWorktree>(db, 'SELECT * FROM worktrees WHERE id = ?', existing.id) ?? existing;
   }
   const row: DbWorktree = {
     id: newId(),
@@ -202,12 +217,10 @@ export function resolveSession(
     if (externalId.length > 200 || /[\x00-\x1f\x7f]/.test(externalId)) {
       throw new RepoSenseError('E_INVALID_INPUT', 'session id contains invalid characters');
     }
-    const existing = db
-      .prepare('SELECT * FROM sessions WHERE worktree_id = ? AND external_id = ?')
-      .get(input.worktreeId, externalId) as DbSession | undefined;
+    const existing = one<DbSession>(db, 'SELECT * FROM sessions WHERE worktree_id = ? AND external_id = ?', input.worktreeId, externalId);
     if (existing) {
       db.prepare('UPDATE sessions SET last_activity_at = ?, source = ? WHERE id = ?').run(now, input.source, existing.id);
-      return db.prepare('SELECT * FROM sessions WHERE id = ?').get(existing.id) as DbSession;
+      return one<DbSession>(db, 'SELECT * FROM sessions WHERE id = ?', existing.id) ?? existing;
     }
     const row: DbSession = {
       id: newId(),
@@ -326,14 +339,14 @@ export function insertScan(db: Database.Database, input: InsertScanInput): DbSca
 }
 
 export function getScanById(db: Database.Database, scanId: string): DbScan | null {
-  return (db.prepare('SELECT * FROM scans WHERE id = ?').get(scanId) as DbScan | undefined) ?? null;
+  return one<DbScan>(db, 'SELECT * FROM scans WHERE id = ?', scanId) ?? null;
 }
 
 export function getScanSnapshot(db: Database.Database, scanId: string): Snapshot | null {
   const scan = getScanById(db, scanId);
   if (!scan) return null;
-  const refs = db.prepare('SELECT * FROM scan_refs WHERE scan_id = ? ORDER BY ref_name').all(scanId) as DbScanRef[];
-  const paths = db.prepare('SELECT * FROM scan_paths WHERE scan_id = ? ORDER BY category, path').all(scanId) as DbScanPath[];
+  const refs = many<DbScanRef>(db, 'SELECT * FROM scan_refs WHERE scan_id = ? ORDER BY ref_name', scanId);
+  const paths = many<DbScanPath>(db, 'SELECT * FROM scan_paths WHERE scan_id = ? ORDER BY category, path', scanId);
   return { scan, refs, paths };
 }
 
@@ -359,20 +372,19 @@ export function selectBaselineScan(db: Database.Database, options: BaselineOptio
       });
     }
     // Must belong to the same repository as the worktree; easiest is to ensure worktree matches repo.
-    const worktree = db.prepare('SELECT repository_id FROM worktrees WHERE id = ?').get(scan.worktreeId) as
-      | { repository_id: string }
-      | undefined;
-    if (!worktree || worktree.repository_id !== options.repositoryId) {
+    const worktree = one<{ repositoryId: string }>(db, 'SELECT repository_id FROM worktrees WHERE id = ?', scan.worktreeId);
+    if (!worktree || worktree.repositoryId !== options.repositoryId) {
       throw new RepoSenseError('E_INVALID_INPUT', `scan '${options.scanId}' does not belong to this repository`);
     }
     return scan;
   }
   if (options.sessionId) {
-    const row = db
-      .prepare(
-        `SELECT * FROM scans WHERE session_id = ? AND worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
-      )
-      .get(options.sessionId, options.worktreeId) as DbScan | undefined;
+    const row = one<DbScan>(
+      db,
+      `SELECT * FROM scans WHERE session_id = ? AND worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+      options.sessionId,
+      options.worktreeId,
+    );
     if (!row) {
       throw new RepoSenseError('E_INVALID_INPUT', `no scans found for session '${options.sessionId}'`, {
         hint: 'omit --session to use the latest recorded scan for this worktree',
@@ -383,24 +395,21 @@ export function selectBaselineScan(db: Database.Database, options: BaselineOptio
 
   const currentSessionId = options.currentSessionId ?? null;
   if (currentSessionId && options.trigger === 'claude-resume') {
-    const sameSession = db
-      .prepare(`SELECT * FROM scans WHERE session_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`)
-      .get(currentSessionId) as DbScan | undefined;
+    const sameSession = one<DbScan>(db, `SELECT * FROM scans WHERE session_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`, currentSessionId);
     if (sameSession) return sameSession;
   }
 
   if (currentSessionId) {
-    const row = db
-      .prepare(
-        `SELECT * FROM scans WHERE worktree_id = ? AND session_id != ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
-      )
-      .get(options.worktreeId, currentSessionId) as DbScan | undefined;
+    const row = one<DbScan>(
+      db,
+      `SELECT * FROM scans WHERE worktree_id = ? AND session_id != ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+      options.worktreeId,
+      currentSessionId,
+    );
     return row ?? null;
   }
 
-  const row = db
-    .prepare(`SELECT * FROM scans WHERE worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`)
-    .get(options.worktreeId) as DbScan | undefined;
+  const row = one<DbScan>(db, `SELECT * FROM scans WHERE worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`, options.worktreeId);
   return row ?? null;
 }
 
@@ -409,9 +418,7 @@ export function listScansForWorktree(
   worktreeId: string,
   limit = 50,
 ): DbScan[] {
-  return db
-    .prepare(`SELECT * FROM scans WHERE worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ?`)
-    .all(worktreeId, limit) as DbScan[];
+  return many<DbScan>(db, `SELECT * FROM scans WHERE worktree_id = ? ORDER BY started_at DESC, rowid DESC LIMIT ?`, worktreeId, limit);
 }
 
 export function listSessionsForWorktree(
@@ -419,15 +426,9 @@ export function listSessionsForWorktree(
   worktreeId: string,
   limit = 50,
 ): DbSession[] {
-  return db
-    .prepare(`SELECT * FROM sessions WHERE worktree_id = ? ORDER BY last_activity_at DESC, rowid DESC LIMIT ?`)
-    .all(worktreeId, limit) as DbSession[];
+  return many<DbSession>(db, `SELECT * FROM sessions WHERE worktree_id = ? ORDER BY last_activity_at DESC, rowid DESC LIMIT ?`, worktreeId, limit);
 }
 
 export function getRepositoryByCommonDir(db: Database.Database, commonDir: string): DbRepository | null {
-  return (
-    (db.prepare('SELECT * FROM repositories WHERE common_dir_key = ?').get(normalizePathKey(commonDir)) as
-      | DbRepository
-      | undefined) ?? null
-  );
+  return one<DbRepository>(db, 'SELECT * FROM repositories WHERE common_dir_key = ?', normalizePathKey(commonDir)) ?? null;
 }

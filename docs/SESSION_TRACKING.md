@@ -53,6 +53,8 @@ If Claude Code provides a mechanism for SessionStart hooks to export environment
 export REPOSENSE_SESSION_ID=<claude session_id>
 ```
 
+The line is shell (`export`) syntax, so it is understood to reach only commands Claude runs through its Bash tool. On Windows, commands run through a PowerShell tool will not see `REPOSENSE_SESSION_ID` **[VERIFY V-10]**. To check it, have Claude run `echo $REPOSENSE_SESSION_ID` through Bash, not `$env:REPOSENSE_SESSION_ID` in PowerShell. Without the variable, the CLI falls back as described below.
+
 Then `reposense since-last-session` run by Claude via `/reposense` knows the current session and compares against the *previous* session's baseline, rather than against the scan the hook just recorded. If the mechanism is unavailable, `since-last-session` falls back to the rule in §4 and states which baseline it used.
 
 ### 3.3 Session ID format

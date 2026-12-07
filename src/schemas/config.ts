@@ -59,6 +59,7 @@ export const EffectiveConfigSchema = z.object({
   workingTree: z.object({ untracked: z.enum(['normal', 'no']), maxFiles: z.number() }),
   remote: z.object({ freshHours: z.number(), staleDays: z.number() }),
   git: z.object({ commandTimeoutMs: z.number(), concurrency: z.number() }),
+  hook: z.object({ budgetMs: z.number(), commandTimeoutMs: z.number() }),
   claude: z.object({ maxChars: z.number() }),
   storage: z.object({ retentionDays: z.number(), maxScansPerWorktree: z.number(), recordPaths: z.boolean() }),
 });

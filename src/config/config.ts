@@ -21,6 +21,7 @@ export const DEFAULTS: EffectiveConfig = {
   workingTree: { untracked: 'normal', maxFiles: 200 },
   remote: { freshHours: 24, staleDays: 7 },
   git: { commandTimeoutMs: 10_000, concurrency: 4 },
+  hook: { budgetMs: 5000, commandTimeoutMs: 3000 },
   claude: { maxChars: 4000 },
   storage: { retentionDays: 90, maxScansPerWorktree: 200, recordPaths: true },
 };

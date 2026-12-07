@@ -1,9 +1,9 @@
-import type Database from 'better-sqlite3';
+import type { SQLInputValue } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { RepoSenseError } from '../schemas/errors.js';
 import type { Finding, ScanReport } from '../schemas/report.js';
-import { newId } from './db.js';
+import { newId, transaction, type DatabaseSync } from './db.js';
 
 export type SessionSource = 'cli' | 'claude' | 'env' | 'dashboard';
 export type ScanTrigger =
@@ -115,8 +115,8 @@ export function hashOriginUrl(url: string | null | undefined): string | null {
 }
 
 /**
- * better-sqlite3 returns rows keyed by column name (snake_case, DATA_MODEL.md) while the Db* types
- * are camelCase. Every read goes through one()/many() so callers never see raw rows.
+ * SQLite returns rows keyed by column name (snake_case, DATA_MODEL.md) while the Db* types are
+ * camelCase. Every read goes through one()/many() so callers never see raw rows.
  */
 function camel<T>(row: unknown): T {
   return Object.fromEntries(
@@ -124,13 +124,21 @@ function camel<T>(row: unknown): T {
   ) as T;
 }
 
-function one<T>(db: Database.Database, sql: string, ...params: unknown[]): T | undefined {
+function one<T>(db: DatabaseSync, sql: string, ...params: SQLInputValue[]): T | undefined {
   const row: unknown = db.prepare(sql).get(...params);
   return row === undefined ? undefined : camel<T>(row);
 }
 
-function many<T>(db: Database.Database, sql: string, ...params: unknown[]): T[] {
+function many<T>(db: DatabaseSync, sql: string, ...params: SQLInputValue[]): T[] {
   return (db.prepare(sql).all(...params) as unknown[]).map((row) => camel<T>(row));
+}
+
+/**
+ * Binds a row object to named parameters. node:sqlite rejects keys with no matching parameter
+ * (ADR-0007), so every object passed here must carry exactly the statement's columns.
+ */
+function named(row: object): Record<string, SQLInputValue> {
+  return row as Record<string, SQLInputValue>;
 }
 
 function asBool(v: boolean): number {
@@ -138,7 +146,7 @@ function asBool(v: boolean): number {
 }
 
 export function upsertRepository(
-  db: Database.Database,
+  db: DatabaseSync,
   input: { commonDir: string; displayName: string; rootCommits?: string[] | null; originUrlHash?: string | null; now?: string },
 ): DbRepository {
   const now = input.now ?? nowIso();
@@ -170,12 +178,12 @@ export function upsertRepository(
   db.prepare(
     `INSERT INTO repositories (id, common_dir, common_dir_key, display_name, root_commits, origin_url_hash, created_at, last_seen_at)
      VALUES (@id, @commonDir, @commonDirKey, @displayName, @rootCommits, @originUrlHash, @createdAt, @lastSeenAt)`,
-  ).run(row);
+  ).run(named(row));
   return row;
 }
 
 export function upsertWorktree(
-  db: Database.Database,
+  db: DatabaseSync,
   input: { repositoryId: string; path: string; isMain: boolean; now?: string },
 ): DbWorktree {
   const now = input.now ?? nowIso();
@@ -202,12 +210,12 @@ export function upsertWorktree(
   db.prepare(
     `INSERT INTO worktrees (id, repository_id, path, path_key, is_main, created_at, last_seen_at)
      VALUES (@id, @repositoryId, @path, @pathKey, @isMain, @createdAt, @lastSeenAt)`,
-  ).run(row);
+  ).run(named(row));
   return row;
 }
 
 export function resolveSession(
-  db: Database.Database,
+  db: DatabaseSync,
   input: { repositoryId: string; worktreeId: string; source: SessionSource; externalId?: string | null; now?: string },
 ): DbSession {
   const now = input.now ?? nowIso();
@@ -234,7 +242,7 @@ export function resolveSession(
     db.prepare(
       `INSERT INTO sessions (id, repository_id, worktree_id, source, external_id, started_at, last_activity_at)
        VALUES (@id, @repositoryId, @worktreeId, @source, @externalId, @startedAt, @lastActivityAt)`,
-    ).run(row);
+    ).run(named(row));
     return row;
   }
   // Plain CLI: one-scan session.
@@ -250,7 +258,7 @@ export function resolveSession(
   db.prepare(
     `INSERT INTO sessions (id, repository_id, worktree_id, source, external_id, started_at, last_activity_at)
      VALUES (@id, @repositoryId, @worktreeId, @source, @externalId, @startedAt, @lastActivityAt)`,
-  ).run(row);
+  ).run(named(row));
   return row;
 }
 
@@ -265,7 +273,7 @@ export interface InsertScanInput {
   defaultComparisonOid?: string | null;
 }
 
-export function insertScan(db: Database.Database, input: InsertScanInput): DbScan {
+export function insertScan(db: DatabaseSync, input: InsertScanInput): DbScan {
   const scan: DbScan = {
     id: newId(),
     sessionId: input.sessionId,
@@ -291,7 +299,7 @@ export function insertScan(db: Database.Database, input: InsertScanInput): DbSca
     branchesSkipped: input.report.branchesSkipped,
   };
 
-  const insert = db.transaction(() => {
+  return transaction(db, () => {
     db.prepare(
       `INSERT INTO scans (
         id, session_id, worktree_id, trigger, started_at, duration_ms, complete, tool_version, report_schema_version,
@@ -302,7 +310,7 @@ export function insertScan(db: Database.Database, input: InsertScanInput): DbSca
         @headBranch, @headOid, @headDetached, @defaultBranch, @defaultComparisonRef, @defaultComparisonOid,
         @operation, @stagedCount, @unstagedCount, @untrackedCount, @conflictedCount, @lastFetchAt, @branchesSkipped
       )`,
-    ).run(scan);
+    ).run(named(scan));
 
     if (input.refs.length > 0) {
       const stmt = db.prepare(
@@ -311,14 +319,14 @@ export function insertScan(db: Database.Database, input: InsertScanInput): DbSca
           base_ahead, base_behind, merged_into_default, tip_committed_at
         ) VALUES (@scanId, @refName, @oid, @upstreamRef, @upstreamState, @upstreamAhead, @upstreamBehind, @baseAhead, @baseBehind, @mergedIntoDefault, @tipCommittedAt)`,
       );
-      for (const ref of input.refs) stmt.run({ ...ref, scanId: scan.id });
+      for (const ref of input.refs) stmt.run(named({ ...ref, scanId: scan.id }));
     }
 
     if (input.paths && input.paths.length > 0) {
       const stmt = db.prepare(
         `INSERT OR REPLACE INTO scan_paths (scan_id, path, category) VALUES (@scanId, @path, @category)`,
       );
-      for (const p of input.paths) stmt.run({ ...p, scanId: scan.id });
+      for (const p of input.paths) stmt.run(named({ ...p, scanId: scan.id }));
     }
 
     const findings = input.findings ?? input.report.findings;
@@ -334,15 +342,13 @@ export function insertScan(db: Database.Database, input: InsertScanInput): DbSca
     db.prepare('UPDATE sessions SET last_activity_at = ? WHERE id = ?').run(scan.startedAt, scan.sessionId);
     return scan;
   });
-
-  return insert();
 }
 
-export function getScanById(db: Database.Database, scanId: string): DbScan | null {
+export function getScanById(db: DatabaseSync, scanId: string): DbScan | null {
   return one<DbScan>(db, 'SELECT * FROM scans WHERE id = ?', scanId) ?? null;
 }
 
-export function getScanSnapshot(db: Database.Database, scanId: string): Snapshot | null {
+export function getScanSnapshot(db: DatabaseSync, scanId: string): Snapshot | null {
   const scan = getScanById(db, scanId);
   if (!scan) return null;
   const refs = many<DbScanRef>(db, 'SELECT * FROM scan_refs WHERE scan_id = ? ORDER BY ref_name', scanId);
@@ -363,7 +369,7 @@ export interface BaselineOptions {
  * Selects baseline scan per SESSION_TRACKING.md 4.
  * Returns null when no baseline exists.
  */
-export function selectBaselineScan(db: Database.Database, options: BaselineOptions): DbScan | null {
+export function selectBaselineScan(db: DatabaseSync, options: BaselineOptions): DbScan | null {
   if (options.scanId) {
     const scan = getScanById(db, options.scanId);
     if (!scan) {
@@ -414,7 +420,7 @@ export function selectBaselineScan(db: Database.Database, options: BaselineOptio
 }
 
 export function listScansForWorktree(
-  db: Database.Database,
+  db: DatabaseSync,
   worktreeId: string,
   limit = 50,
 ): DbScan[] {
@@ -422,13 +428,13 @@ export function listScansForWorktree(
 }
 
 export function listSessionsForWorktree(
-  db: Database.Database,
+  db: DatabaseSync,
   worktreeId: string,
   limit = 50,
 ): DbSession[] {
   return many<DbSession>(db, `SELECT * FROM sessions WHERE worktree_id = ? ORDER BY last_activity_at DESC, rowid DESC LIMIT ?`, worktreeId, limit);
 }
 
-export function getRepositoryByCommonDir(db: Database.Database, commonDir: string): DbRepository | null {
+export function getRepositoryByCommonDir(db: DatabaseSync, commonDir: string): DbRepository | null {
   return one<DbRepository>(db, 'SELECT * FROM repositories WHERE common_dir_key = ?', normalizePathKey(commonDir)) ?? null;
 }

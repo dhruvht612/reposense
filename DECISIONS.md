@@ -20,7 +20,8 @@ This is the index of RepoSense's architecture decisions and open technical quest
 | [0004](docs/decisions/0004-claude-code-first-integration.md) | Claude Code as the first integration | Accepted | 2026-12-06 |
 | [0005](docs/decisions/0005-read-only-by-default.md) | Read-only by default | Accepted | 2026-12-06 |
 | [0006](docs/decisions/0006-local-web-dashboard.md) | Local web dashboard | Accepted | 2026-12-06 |
-| [0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md) | Built-in `node:sqlite` instead of `better-sqlite3` | **Proposed** | 2026-12-07 |
+| [0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md) | Built-in `node:sqlite` instead of `better-sqlite3` | Accepted | 2026-12-07 |
+| [0008](docs/decisions/0008-claude-code-plugin-distribution.md) | Claude Code plugin with a committed single-file bundle | Accepted | 2026-12-07 |
 
 ## Established product decisions
 
@@ -33,7 +34,7 @@ Confirmed decisions from the product brief. Changing any of them requires a new 
 | CLI framework | Commander.js | [TECHNICAL_SPEC.md §4](TECHNICAL_SPEC.md#4-dependency-responsibilities) |
 | Git execution | Git CLI via Execa | ADR-0002 |
 | Validation | Zod | [TECHNICAL_SPEC.md §4](TECHNICAL_SPEC.md#4-dependency-responsibilities) |
-| Local database | SQLite via better-sqlite3 | ADR-0003, [DATA_MODEL.md](DATA_MODEL.md) |
+| Local database | SQLite via built-in `node:sqlite` | ADR-0003, ADR-0007, [DATA_MODEL.md](DATA_MODEL.md) |
 | Testing | Vitest | [TESTING.md](TESTING.md) |
 | Output formats | Terminal, JSON, Markdown, Claude | [TECHNICAL_SPEC.md §12](TECHNICAL_SPEC.md#12-output-formats-and-schemas) |
 | Architecture | Modular, agent-independent core | [ARCHITECTURE.md](ARCHITECTURE.md), ADR-0004 |
@@ -41,6 +42,7 @@ Confirmed decisions from the product brief. Changing any of them requires a new 
 | Operating model / AI dependency | Local-first; AI optional | ADR-0003 |
 | Default safety | Read-only | ADR-0005 |
 | Second interface | Local, read-only web dashboard (React + Vite UI, `node:http` API) | ADR-0006 |
+| Claude Code distribution | Plugin with a committed single-file bundle, plus `install claude` for npm users | ADR-0008 |
 
 ## Smaller decisions made in Phase 0
 
@@ -50,7 +52,7 @@ These follow from the established decisions and are recorded here rather than as
 |---|---|---|---|
 | D-01 | No Chalk; terminal styling with `node:util` `styleText`. Supersedes the "Chalk" line in the original README. | Built-in since Node 22; one fewer dependency. | [TECHNICAL_SPEC.md §4](TECHNICAL_SPEC.md#4-dependency-responsibilities) |
 | D-02 | npm as package manager; single package, no monorepo. | Simplest option; matches the original README. | [TECHNICAL_SPEC.md §3](TECHNICAL_SPEC.md#3-package-management) |
-| D-03 | Minimum Node.js 22.12; minimum Git 2.30. | Supported LTS lines; Git features needed (`--end-of-options`, `%(worktreepath)`). | [TECHNICAL_SPEC.md §1](TECHNICAL_SPEC.md#1-supported-nodejs-version-policy) |
+| D-03 | Minimum Node.js 22.13 (raised from 22.12 by ADR-0007: first 22.x with unflagged `node:sqlite`); minimum Git 2.30. | Supported LTS lines; Git features needed (`--end-of-options`, `%(worktreepath)`). | [TECHNICAL_SPEC.md §1](TECHNICAL_SPEC.md#1-supported-nodejs-version-policy) |
 | D-04 | Database lives in a per-user RepoSense home, never in the repository. | Cannot be committed; shared across repositories and worktrees; no repository writes. | [TECHNICAL_SPEC.md §11.1](TECHNICAL_SPEC.md#111-reposense-home) |
 | D-05 | The database stores ref tips, not commit history; commit details are read from Git when needed. | Follows ADR-0002; minimizes stored data. | [DATA_MODEL.md](DATA_MODEL.md) |
 | D-06 | "Orphaned" means unrelated history (Git's meaning); deleted upstream is `upstream: gone`. | Avoids conflicting terminology. | [docs/BRANCH_ANALYSIS.md §10](docs/BRANCH_ANALYSIS.md#10-orphaned-unrelated-branches) |
@@ -100,7 +102,7 @@ Each question has a recommended approach. **Provisional** means the MVP implemen
 
 ### OQ-06 — Windows and WSL interoperability
 
-- **Problem:** Windows Git vs. WSL Git on the same files; path formats (`C:\`, `/mnt/c/`, `\\wsl$\`); performance of cross-filesystem access; which shell Claude Code uses for hooks on Windows; `better-sqlite3` binaries per environment.
+- **Problem:** Windows Git vs. WSL Git on the same files; path formats (`C:\`, `/mnt/c/`, `\\wsl$\`); performance of cross-filesystem access; which shell Claude Code uses for hooks on Windows; `node:sqlite` availability per Node line.
 - **Approaches:** treat each environment independently; translate paths between environments.
 - **Recommendation:** treat each environment independently (separate RepoSense homes and identities); document that installing in both environments installs two hooks only if Claude Code is used in both. No path translation in the MVP.
 - **Status:** Provisional; needs testing on real setups.
@@ -108,10 +110,10 @@ Each question has a recommended approach. **Provisional** means the MVP implemen
 ### OQ-07 — SQLite: native module availability and schema migrations
 
 - **Problem:** `better-sqlite3` is a native module; prebuilt binaries may lag new Node.js releases or be missing for some platforms, and a build fallback needs a compiler. Migrations must be safe with concurrent sessions.
-- **Approaches:** `better-sqlite3` (decided); built-in `node:sqlite` (availability and stability per Node line **[VERIFY]**); JSON files.
+- **Approaches:** `better-sqlite3`; built-in `node:sqlite` (unflagged since Node 22.13.0, still marked experimental); JSON files.
 - **Evidence (2026-12-07):** on Node v22.19.0, `node:sqlite` loads without a flag and supports every feature `src/storage` uses. The differences: no transaction helper, no `.pragma()` method, extra named-parameter keys rejected, and an `ExperimentalWarning` on stderr. Claude Code plugins have no install step for native modules. [ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md) proposes switching.
-- **Recommendation:** keep `better-sqlite3` (established decision). Load it lazily so analysis never depends on it; degrade gracefully when it fails to load. Use forward-only, transactional migrations with backups ([DATA_MODEL.md §9](DATA_MODEL.md#9-migration-strategy)). Re-evaluate `node:sqlite` once it is stable in all supported LTS lines; switching requires an ADR.
-- **Status:** Provisional.
+- **Recommendation:** `node:sqlite` ([ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md), Accepted 2026-12-07). It is loaded lazily, so analysis never depends on it, and storage degrades gracefully when it fails to load. Use forward-only, transactional migrations with backups ([DATA_MODEL.md §9](DATA_MODEL.md#9-migration-strategy)).
+- **Status:** Resolved by ADR-0007. Existing `reposense.db` files opened without migration on 2026-12-07.
 
 ### OQ-08 — Handling very large repositories
 

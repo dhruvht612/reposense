@@ -21,7 +21,7 @@ From npm (**Planned**: not published yet):
 npm install -g reposense
 ```
 
-Requirements: Node.js ≥ 22.12, Git ≥ 2.30. Full instructions and alternatives: [INSTALLATION.md](INSTALLATION.md).
+Requirements: Node.js ≥ 22.13, Git ≥ 2.30. Full instructions and alternatives: [INSTALLATION.md](INSTALLATION.md).
 
 ## 2. Initialize
 
@@ -164,6 +164,15 @@ Details: [SESSION_TRACKING.md](SESSION_TRACKING.md).
 
 ## 8. Use the Claude Code Integration
 
+Install it as a Claude Code plugin (the skill is then `/reposense:reposense`):
+
+```text
+/plugin marketplace add dhruvht612/reposense
+/plugin install reposense@reposense
+```
+
+Or, from an npm or source install:
+
 ```bash
 reposense install claude         # adds a SessionStart hook and the /reposense skill
 reposense install claude --dry-run
@@ -182,7 +191,7 @@ Then, in Claude Code:
 
 Status: verified in a real Claude Code session on Windows; macOS and Linux checks are pending ([CLAUDE_INTEGRATION.md §10](CLAUDE_INTEGRATION.md#10-verification-checklist)). On Windows, `REPOSENSE_SESSION_ID` reaches commands Claude runs in Bash, not in PowerShell.
 
-Privacy: the summary becomes part of your Claude Code conversation (branch names, commit subjects, author names, file paths and counts). Set `REPOSENSE_DISABLE=1` to switch the hook off temporarily, or `reposense uninstall claude` to remove it.
+Privacy: the summary becomes part of your Claude Code conversation (branch names, commit subjects, author names, file paths and counts). Set `REPOSENSE_DISABLE=1` to switch the hook off temporarily. To remove it, run `reposense uninstall claude`, or for the plugin turn off `enabled` or disable the plugin in `/plugin`.
 
 Details and safety rules: [CLAUDE_INTEGRATION.md](CLAUDE_INTEGRATION.md).
 

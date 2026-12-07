@@ -77,7 +77,8 @@ This is not an error. Branch comparisons use the local default branch. Add a rem
 
 Check in order:
 
-1. **Installed?** `reposense install claude --dry-run` reports "already installed" if the entry exists. Inspect `~/.claude/settings.json` (or `<repo>/.claude/settings.json` for project scope) for a `SessionStart` hook with command `reposense hook claude-session-start`.
+1. **Plugin installed and enabled?** `/plugin` lists `reposense` and shows the `enabled` option. The plugin hook runs `node`, so `node` (≥ 22.13) must be on the `PATH` Claude Code starts with. If you installed both the plugin and `install claude`, the context appears twice; run `reposense uninstall claude`.
+1. **Installed with `install claude`?** `reposense install claude --dry-run` reports "already installed" if the entry exists. Inspect `~/.claude/settings.json` (or `<repo>/.claude/settings.json` for project scope) for a `SessionStart` hook with command `reposense hook claude-session-start`.
 2. **Inside a repository?** The hook outputs nothing outside Git repositories.
 3. **Disabled?** `REPOSENSE_DISABLE=1` in the environment Claude Code was started from.
 4. **Command resolvable by Claude Code?** Hooks may run with a different `PATH` than your interactive shell (GUI launch, Node version managers). Run the manual test from the same environment:
@@ -97,6 +98,7 @@ Check in order:
 
 **Symptom:** `/reposense` is not recognized in Claude Code.
 
+1. Plugin users: the skill is `/reposense:reposense`, because plugin skills are namespaced.
 1. Check the file exists: `~/.claude/skills/reposense/SKILL.md` (user scope) or `<repo>/.claude/skills/reposense/SKILL.md` (project scope).
 2. The frontmatter must contain `name: reposense` and a `description`. If you edited the file, compare with a fresh copy: `reposense install claude --no-hook --dry-run`.
 3. Restart Claude Code; skills may be loaded at session start **[VERIFY]**.
@@ -109,7 +111,7 @@ Check in order:
 
 | Cause | Message hint | Fix |
 |---|---|---|
-| Native module failed to load (`better-sqlite3` binary missing for your Node version/platform) | "could not load SQLite module" | Reinstall RepoSense after switching Node versions (`npm install -g reposense`); install build tools if no prebuilt binary exists. |
+| `node:sqlite` unavailable (Node.js older than 22.13) | "Session storage unavailable: failed to open storage: …" | Upgrade Node.js to 22.13 or later. Analysis still works without storage. |
 | Database from a newer RepoSense | "database schema version N is newer than supported" | Upgrade RepoSense. |
 | Corrupt database | "database corrupt; moved to reposense.db.corrupt-<timestamp>" | Nothing; a new database is created on the next recorded scan. Session history starts over. |
 | Locked (another process holding a write lock too long) | "database is locked" | Retry; check for stuck processes. The hook skips recording rather than waiting. |

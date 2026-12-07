@@ -1,10 +1,10 @@
 # ADR-0007: Built-in `node:sqlite` instead of `better-sqlite3`
 
-- Status: **Proposed** (awaiting maintainer approval; do not implement before it is Accepted)
+- Status: **Accepted** (maintainer approval 2026-12-07; implemented the same day)
 - Date: 2026-12-07
 - Deciders: RepoSense maintainers
 - Related: [OQ-07](../../DECISIONS.md#oq-07--sqlite-native-module-availability-and-schema-migrations) · [ADR-0003](0003-local-first-architecture.md) · [TECHNICAL_SPEC.md §4](../../TECHNICAL_SPEC.md#4-dependency-responsibilities) · [DATA_MODEL.md §5](../../DATA_MODEL.md#5-scans-sessions-and-sqlite-schema) · [CLAUDE_INTEGRATION.md §11](../CLAUDE_INTEGRATION.md#11-future-work)
-- Would supersede: the "Local database: SQLite via better-sqlite3" entry in [DECISIONS.md](../../DECISIONS.md#established-product-decisions) and the OQ-07 recommendation. It does not change ADR-0003: storage stays local SQLite.
+- Supersedes: the "Local database: SQLite via better-sqlite3" entry in [DECISIONS.md](../../DECISIONS.md#established-product-decisions) and the OQ-07 recommendation. It does not change ADR-0003: storage stays local SQLite.
 
 ## Context
 
@@ -44,7 +44,7 @@ A script exercised every `better-sqlite3` feature that `src/storage` uses:
    - Corrupt-database detection keyed on `ERR_SQLITE_ERROR`.
    - Insert helpers pass exact parameter objects.
 3. **Suppress only that one warning.** Filter only the `ExperimentalWarning` whose message starts with `SQLite is an experimental feature`; never disable warnings globally. Hook stderr is invisible on exit 0 ([hooks docs](https://code.claude.com/docs/en/hooks)), but CLI users would see the warning.
-4. **Raise the Node.js floor** in `engines` from `>=22.12` to the first 22.x release where `node:sqlite` loads without `--experimental-sqlite` **[VERIFY: the exact version; only 22.19.0 was tested]**. Re-check on each new Node LTS line, since the API is still marked experimental.
+4. **Raise the Node.js floor** in `engines` from `>=22.12` to the first 22.x release where `node:sqlite` loads without `--experimental-sqlite`: **22.13.0** (Node.js 22.13.0 release notes, "sqlite: unflag `node:sqlite`"; tested on 22.19.0). Re-check on each new Node LTS line, since the API is still marked experimental.
 5. **Keep the current fallback.** Analysis never depends on storage. If `node:sqlite` fails to load (an older Node or a future API change), storage reports `unavailable` and every command still runs, as with `better-sqlite3` today (OQ-07).
 6. **Keep the schema, migrations and file location unchanged.** The on-disk format is plain SQLite, so existing `reposense.db` files open without migration.
 

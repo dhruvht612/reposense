@@ -29,7 +29,7 @@ If the documents do not answer your question, or contradict each other, **stop a
 These are hard rules. Violations are rejected in review and caught by lint.
 
 1. **Only `src/git/` spawns processes.** Only it imports `execa`. Nothing calls `child_process` directly.
-2. **Only `src/storage/` imports `better-sqlite3`.**
+2. **Only `src/storage/` imports `node:sqlite`** ([ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md)).
 3. **The core is agent-independent.** `src/{core,session,analyzers,git,storage,formatters,config,schemas}` must never import `src/cli` or `src/integrations`. Agent-specific code lives only in `src/integrations/<agent>/`.
 4. **Analyzers report facts; `src/core` decides findings and severity.**
 5. **Formatters are pure** (`report → string`), no I/O.
@@ -103,7 +103,7 @@ function label(s: BranchSync['status']): string {
 
 ## 8. Dependency Management
 
-- Runtime dependencies are fixed by [TECHNICAL_SPEC.md §4](TECHNICAL_SPEC.md#4-dependency-responsibilities): `commander`, `execa`, `zod`, `better-sqlite3`.
+- Runtime dependencies are fixed by [TECHNICAL_SPEC.md §4](TECHNICAL_SPEC.md#4-dependency-responsibilities): `commander`, `execa`, `zod`. Session storage uses the built-in `node:sqlite`.
 - **Do not add a runtime dependency** without a decision record in [DECISIONS.md](DECISIONS.md) explaining why built-ins and existing dependencies are insufficient.
 - Dev dependencies may be added when needed for tooling; keep them minimal and explain in the PR.
 - Never add a Git library (`simple-git`, `isomorphic-git`, `nodegit`) or an HTTP client.

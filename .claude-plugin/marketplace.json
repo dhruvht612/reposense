@@ -1,0 +1,13 @@
+{
+  "name": "reposense",
+  "owner": { "name": "RepoSense contributors" },
+  "description": "RepoSense: local-first, read-only Git intelligence for Claude Code.",
+  "plugins": [
+    {
+      "name": "reposense",
+      "source": "./plugin",
+      "description": "Repository context at session start and a /reposense:reposense skill for read-only Git analysis.",
+      "category": "development"
+    }
+  ]
+}

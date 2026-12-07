@@ -16,9 +16,8 @@ AI coding agents: read [AGENTS.md](AGENTS.md); its rules apply to every contribu
 
 Prerequisites:
 
-- Node.js ≥ 22.12 (an LTS line) and npm
+- Node.js ≥ 22.13 (an LTS line) and npm
 - Git ≥ 2.30
-- A C/C++ toolchain only if `better-sqlite3` has no prebuilt binary for your platform
 
 ```bash
 git clone https://github.com/<owner>/reposense.git
@@ -33,6 +32,7 @@ Useful scripts (planned, see [TECHNICAL_SPEC.md §3](TECHNICAL_SPEC.md#3-package
 | Script | Purpose |
 |---|---|
 | `npm run build` | Compile TypeScript to `dist/` |
+| `npm run build:plugin` | Rebuild the Claude Code plugin bundle (`plugin/dist/`, `plugin/web/`). Run it after changing `src/` or `web/` and commit the result; CI fails on a stale bundle ([ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md)). |
 | `npm run typecheck` | Type-check sources and tests |
 | `npm run lint` | ESLint (including module-boundary rules) |
 | `npm run format` | Prettier |
@@ -44,6 +44,8 @@ Run the CLI from source without installing globally:
 ```bash
 node dist/cli/index.js scan --cwd /path/to/some/repo
 ```
+
+Try the plugin from your working copy: `npm run build:plugin`, then `claude --plugin-dir ./plugin`. Check it with `claude plugin validate ./plugin --strict`.
 
 Use a disposable `REPOSENSE_HOME` during development to keep your real session database clean:
 

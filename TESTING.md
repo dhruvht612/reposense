@@ -266,7 +266,7 @@ Platform-specific tests:
 - macOS: case-insensitive path identity; `/private/var` vs `/var` realpath differences in temp directories.
 - Linux: case-sensitive identity; file permission tests (`0700`/`0600`).
 - WSL: manual verification before release ([DECISIONS.md, OQ-06](DECISIONS.md#open-technical-questions)).
-- Native module: `better-sqlite3` loads on every matrix cell; a test simulates a load failure and asserts graceful degradation.
+- SQLite: `node:sqlite` loads on every matrix cell without printing its `ExperimentalWarning` (asserted through the plugin bundle in `tests/integration/plugin.test.ts`); a test simulates a load failure and asserts graceful degradation (not yet written).
 
 ## 8. Regression Testing
 

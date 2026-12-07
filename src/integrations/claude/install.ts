@@ -46,6 +46,14 @@ export function resolveTargets(scope: Scope, options: { home: string; userHome?:
  * absolute node + entry-point form. PATH is searched like Git's (absolute entries only).
  */
 export async function resolveHookCommand(env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  // The plugin bundle has REPOSENSE_PLUGIN_BUNDLE compiled in (plugin.vite.config.ts, ADR-0008).
+  // The plugin already registers the hook, and its cache path changes on every update, so a
+  // settings entry would run twice and then break.
+  if ((env.REPOSENSE_PLUGIN_BUNDLE ?? process.env.REPOSENSE_PLUGIN_BUNDLE) === '1') {
+    throw new RepoSenseError('E_INSTALL_FAILED', 'RepoSense is running as a Claude Code plugin, which already provides the hook and skill', {
+      hint: 'manage the plugin with /plugin; `reposense install claude` is for the npm package',
+    });
+  }
   const names = process.platform === 'win32' ? ['reposense.cmd', 'reposense.exe', 'reposense'] : ['reposense'];
   for (const dir of (env.PATH ?? env.Path ?? '').split(path.delimiter)) {
     if (!dir || !path.isAbsolute(dir)) continue;

@@ -19,14 +19,19 @@ No version of RepoSense has been released yet.
 - Synthetic-repository integration tests for the Git runner and `scan`, plus parser/input unit tests.
 - Claude Code integration (`src/integrations/claude/`): `reposense install claude` and `reposense uninstall claude` with `--scope user|project`, `--dry-run`, `--yes`, `--no-hook` and `--no-skill`. The installer merges into existing `settings.json` without touching other keys, refuses symlinked targets, backs up before writing, writes atomically, keeps indentation and line endings, records a manifest, and never overwrites a `SKILL.md` it did not install. Uninstall removes only what the manifest says RepoSense added.
 - Hardened `hook claude-session-start`: a total time budget (`hook.budgetMs`, default 5000 ms) and a per-command Git timeout (`hook.commandTimeoutMs`, default 3000 ms); `startup`/`resume`/`clear`/`compact` handling; scans recorded against the Claude session (`clear` starts a new RepoSense session, `compact` records nothing); `REPOSENSE_NO_RECORD`; and `REPOSENSE_SESSION_ID` exported through `CLAUDE_ENV_FILE` when it is provided. It stays silent outside repositories and on invalid input. The Claude Code protocol details are still marked [VERIFY].
+- Claude Code plugin ([ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md)). Install it with `/plugin marketplace add dhruvht612/reposense` and `/plugin install reposense@reposense`. The plugin adds the SessionStart hook and the `/reposense:reposense` skill without npm or `settings.json` edits, and serves the dashboard from the plugin. `/plugin` offers `enabled`, `budget_ms` and `max_chars` options. The plugin is a single committed bundle (`plugin/dist/reposense.mjs`, built with `npm run build:plugin`). It declares no network hosts and passes `claude plugin validate --strict`. `reposense install claude` refuses to run from the plugin, so the hook can't be added twice.
+- The `/reposense` skill lists `reposense dashboard`, for use only when the user asks for it.
 
 ### Fixed
 
+- `--help` and `--version` no longer print a stray `reposense: error:` line, and usage errors are reported once instead of twice.
 - The `/reposense` skill now pre-approves commands with the documented `allowed-tools: Bash(reposense *)`, replacing the undocumented `Bash(reposense:*)`. Re-running `reposense install claude` updates an unmodified installed skill.
 - Session comparison read stored scans with their raw SQLite column names (`started_at`, `ref_name`) instead of the camelCase fields the code expects. As a result, `since-last-session`, the hook's "since last session" section, and the dashboard's sessions page showed the baseline as "unknown" and reported every branch as both added and deleted. `--scan <id>` was also always rejected. Every storage read now maps columns to camelCase.
 
 ### Changed
 
+- Session storage uses Node's built-in `node:sqlite` instead of `better-sqlite3` ([ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md)). It needs no native build, and its experimental-feature warning is filtered. Runtime dependencies are now `commander`, `execa` and `zod`. Existing `reposense.db` files open unchanged.
+- The minimum Node.js version is now **22.13** (was 22.12), the first 22.x release where `node:sqlite` works without a flag.
 - README links the documentation suite and replaces Chalk with Node's built-in `util.styleText` in the technology stack.
 - Documentation now reflects the implementation:
   - ROADMAP has a status snapshot per phase and a new recommended next step.

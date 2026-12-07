@@ -649,5 +649,5 @@ Open questions: [DECISIONS.md, OQ-07](DECISIONS.md#open-technical-questions).
 ## 10. Open Questions
 
 - OQ-04 — repository identity across paths (Provisional approach in §3).
-- OQ-07 — `better-sqlite3` native-module availability and migration details.
+- OQ-07 — SQLite module availability (resolved by ADR-0007: `node:sqlite`) and migration details.
 - OQ-12 — whether the base ref is the remote-tracking or the local default branch.

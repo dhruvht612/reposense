@@ -8,6 +8,7 @@ import { loadUserConfig, resolveHome } from '../../config/config.js';
 import { openRepository, scanRepository } from '../../core/use-cases.js';
 import { formatReport } from '../../formatters/index.js';
 import { RepoSenseError } from '../../schemas/errors.js';
+import { intInRange } from '../../schemas/input.js';
 import type { ScanReport } from '../../schemas/report.js';
 import { recordScan } from '../../session/record.js';
 
@@ -68,12 +69,47 @@ const SAFE_ENV_ID = /^[A-Za-z0-9._#:-]{1,200}$/;
 
 const TRIGGERS = { startup: 'claude-startup', resume: 'claude-resume', clear: 'claude-clear' } as const;
 
-async function analyze(input: HookInput & { cwd: string }, env: NodeJS.ProcessEnv, debug: string[]): Promise<string> {
+export interface PluginOptions {
+  enabled: boolean;
+  budgetMs?: number;
+  maxChars?: number;
+}
+
+// Ranges keep the hook inside the plugin's 10 s hook timeout and Claude Code's 10,000-character
+// context limit (CLAUDE_INTEGRATION.md V-04, V-09).
+const BUDGET_MS = intInRange(500, 9_000);
+const MAX_CHARS = intInRange(500, 10_000);
+
+/**
+ * Plugin userConfig (ADR-0008): Claude Code exports each option to hooks as
+ * CLAUDE_PLUGIN_OPTION_<KEY>. Values are external input: invalid ones are ignored, never fatal.
+ */
+export function pluginOptions(env: NodeJS.ProcessEnv, debug: string[] = []): PluginOptions {
+  const options: PluginOptions = { enabled: !/^(false|0)$/i.test(env.CLAUDE_PLUGIN_OPTION_ENABLED ?? '') };
+  const read = (key: string, schema: typeof BUDGET_MS): number | undefined => {
+    const raw = env[key];
+    if (raw === undefined || raw === '') return undefined;
+    const parsed = schema.safeParse(raw);
+    if (parsed.success) return parsed.data;
+    debug.push(`ignoring ${key}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
+    return undefined;
+  };
+  const budgetMs = read('CLAUDE_PLUGIN_OPTION_BUDGET_MS', BUDGET_MS);
+  const maxChars = read('CLAUDE_PLUGIN_OPTION_MAX_CHARS', MAX_CHARS);
+  if (budgetMs !== undefined) options.budgetMs = budgetMs;
+  if (maxChars !== undefined) options.maxChars = maxChars;
+  return options;
+}
+
+async function analyze(input: HookInput & { cwd: string }, env: NodeJS.ProcessEnv, plugin: PluginOptions, debug: string[]): Promise<string> {
   const user = await loadUserConfig({ home: resolveHome(env), env });
   const ctx = await openRepository({
     cwd: input.cwd,
     env,
-    overrides: { git: { commandTimeoutMs: user.hook.commandTimeoutMs } },
+    overrides: {
+      git: { commandTimeoutMs: user.hook.commandTimeoutMs },
+      ...(plugin.maxChars !== undefined ? { claude: { maxChars: plugin.maxChars } } : {}),
+    },
   });
   let report: ScanReport = await scanRepository(ctx);
 
@@ -128,15 +164,19 @@ async function exportSessionId(id: string | null, env: NodeJS.ProcessEnv, debug:
 export async function handleSessionStart(raw: string, env: NodeJS.ProcessEnv = process.env): Promise<HookResult> {
   const debug: string[] = [];
   if (env.REPOSENSE_DISABLE === '1') return { stdout: '', debug: ['disabled by REPOSENSE_DISABLE=1'] };
+  const plugin = pluginOptions(env, debug);
+  if (!plugin.enabled) return { stdout: '', debug: [...debug, 'disabled by the plugin option "enabled"'] };
   const parsed = parseHookInput(raw, env);
   if (!parsed) return { stdout: '', debug: ['invalid or non-SessionStart input; no output'] };
   const input = { ...parsed, cwd: parsed.cwd ?? process.cwd() };
 
-  let budgetMs = 5000;
-  try {
-    budgetMs = (await loadUserConfig({ home: resolveHome(env), env })).hook.budgetMs;
-  } catch {
-    // invalid config: keep the default budget; analyze() will surface the config error
+  let budgetMs = plugin.budgetMs ?? 5000;
+  if (plugin.budgetMs === undefined) {
+    try {
+      budgetMs = (await loadUserConfig({ home: resolveHome(env), env })).hook.budgetMs;
+    } catch {
+      // invalid config: keep the default budget; analyze() will surface the config error
+    }
   }
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<string>((resolve) => {
@@ -148,7 +188,7 @@ export async function handleSessionStart(raw: string, env: NodeJS.ProcessEnv = p
   try {
     // ponytail: on budget expiry in-flight Git commands are abandoned, not killed; each is still
     // bounded by hook.commandTimeoutMs. Thread an AbortSignal through GitRunner if that matters.
-    const stdout = await Promise.race([analyze(input, env, debug), timeout]);
+    const stdout = await Promise.race([analyze(input, env, plugin, debug), timeout]);
     return { stdout, debug };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

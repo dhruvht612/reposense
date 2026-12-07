@@ -6,11 +6,10 @@
 
 | Requirement | Version | Check |
 |---|---|---|
-| Node.js | ≥ 22.12 (LTS lines) | `node --version` |
+| Node.js | ≥ 22.13 (LTS lines) | `node --version` |
 | npm | bundled with Node.js | `npm --version` |
 | Git | ≥ 2.30 | `git --version` |
 | OS | Windows 10/11, macOS 13+, Linux (x64/arm64, glibc); WSL as Linux | — |
-| Build tools | Only if no `better-sqlite3` prebuilt binary exists for your platform/Node version | — |
 
 RepoSense needs no network access after installation and no API keys.
 
@@ -58,6 +57,26 @@ Notes:
 - On Windows, npm creates `reposense.cmd` and `reposense.ps1` shims in the npm global directory, which must be on `PATH`.
 
 ## 4. Claude Code Integration
+
+### 4.1 Plugin (recommended for Claude Code users)
+
+This needs no npm install. It requires Node.js ≥ 22.13 and Git ≥ 2.30 on `PATH`. In Claude Code:
+
+```text
+/plugin marketplace add dhruvht612/reposense
+/plugin install reposense@reposense
+```
+
+Claude Code 2.1.275 or later also accepts `/plugin install reposense --marketplace dhruvht612/reposense`.
+
+- The plugin adds the `SessionStart` hook and the `/reposense:reposense` skill. Its options are under `/plugin` → RepoSense: `enabled`, `budget_ms` and `max_chars`.
+- It never touches `settings.json`. Disable or remove it with `/plugin`.
+- Installation downloads nothing beyond the plugin files and runs no npm install ([ADR-0008](decisions/0008-claude-code-plugin-distribution.md)).
+- If you used `reposense install claude` before, run `reposense uninstall claude` first so the hook doesn't run twice.
+
+Contributors can load a working copy with `claude --plugin-dir ./plugin`, after running `npm run build:plugin`.
+
+### 4.2 From an npm or source install
 
 After the CLI is installed:
 

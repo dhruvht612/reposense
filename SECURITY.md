@@ -188,6 +188,14 @@ Threats when scanning a hostile repository and their mitigations:
 - Project-scope installation writes `.claude/settings.json` inside the repository; the installer warns that this file may be committed and shared, so every collaborator who trusts the project settings would run the RepoSense hook.
 - The installed skill instructs Claude to use RepoSense for read-only analysis and not to run state-changing Git commands unless the user explicitly asks.
 
+Claude Code plugin ([ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md)):
+
+- The plugin writes no settings files. Claude Code registers its hook and skill, and `/plugin` removes them.
+- `plugin/` contains no `package.json`, so installation runs no npm install and no install scripts. `plugin.json` declares `network.hosts: []`.
+- The bundle is built from the reviewed `src/` and committed unminified, so it can be audited. CI rebuilds it and fails if the committed copy differs.
+- The skill's `allowed-tools` pre-approves only `node "${CLAUDE_PLUGIN_ROOT}/dist/reposense.mjs" *`, the read-only CLI inside the plugin. It does not pre-approve `node` in general.
+- `userConfig` values arrive as environment variables. They are validated with Zod and ranges, and invalid values are ignored.
+
 ## 13. Dependency Security
 
 **SEC-014**
@@ -195,8 +203,8 @@ Threats when scanning a hostile repository and their mitigations:
 - Runtime dependencies are limited to the approved list ([TECHNICAL_SPEC.md §4](TECHNICAL_SPEC.md#4-dependency-responsibilities)).
 - `package-lock.json` is committed; CI installs with `npm ci`.
 - CI runs `npm audit --omit=dev --audit-level=high`; high/critical findings block release.
-- Dependabot (or equivalent) proposes updates; updates to native modules (`better-sqlite3`) require the cross-platform test matrix to pass.
-- No `postinstall` scripts are added by RepoSense itself. (`better-sqlite3` uses an install step to fetch or build its native binary; this is a known, accepted exception.)
+- Dependabot (or equivalent) proposes updates; Node.js upgrades that change `node:sqlite` (still marked experimental) require the cross-platform test matrix to pass.
+- No `postinstall` scripts, and no native modules: storage uses the built-in `node:sqlite` (ADR-0007), so installation downloads or builds no binaries.
 - Releases are published from CI with npm provenance enabled **[VERIFY availability for the chosen publishing setup]**.
 
 ## 14. Future State-Modifying Features

@@ -49,7 +49,7 @@ flowchart TB
 
     subgraph Infrastructure
         GIT["Git runner - src/git (Execa)"]
-        STO["Storage - src/storage (better-sqlite3)"]
+        STO["Storage - src/storage (node:sqlite)"]
         CFG["Configuration - src/config"]
     end
 
@@ -96,7 +96,7 @@ flowchart TB
 | Session | `src/session/` | Resolve session identity; record scan snapshots; select baselines; compute differences between a baseline snapshot and current state. | Format output; call Git except through `src/git`. |
 | Analyzers | `src/analyzers/` | One module per concern: `repository`, `head`, `defaultBranch`, `workingTree`, `operation`, `worktrees`, `remotes`, `branches`, `history`, `changes`, `overlap`. Each returns a typed, validated result or a typed error. | Write anything; depend on each other except through explicit inputs. |
 | Git runner | `src/git/` | The **only** module that spawns processes. Enforces subcommand allowlist, hardened `-c` options, sanitized environment, timeouts, output limits; parses porcelain formats. | Accept a shell string; run non-allowlisted subcommands. |
-| Storage | `src/storage/` | The **only** module that imports `better-sqlite3`. Opens the database, runs migrations, provides typed repository functions, applies retention. | Store file contents, diffs or emails. |
+| Storage | `src/storage/` | The **only** module that imports `node:sqlite` ([ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md)). Opens the database, runs migrations, provides typed repository functions, applies retention. | Store file contents, diffs or emails. |
 | Configuration | `src/config/` | Resolve RepoSense home, load and validate user and repository config, merge with env and flags. | Execute anything named in config. |
 | Schemas | `src/schemas/` | Zod schemas for reports, findings, config, hook input; inferred TypeScript types; JSON Schema export. | Import from any other `src` layer. |
 | Formatters | `src/formatters/` | Pure functions `(report, options) => string` for `terminal`, `json`, `markdown`, `claude`. Sanitize repository text. | Perform I/O. |
@@ -139,7 +139,7 @@ Rules:
 
 - `schemas` imports nothing from `src`.
 - `git` imports only `schemas` and Execa. No other module imports Execa.
-- `storage` imports only `schemas` and `better-sqlite3`. No other module imports `better-sqlite3`.
+- `storage` imports only `schemas` and `node:sqlite`. No other module imports `node:sqlite`.
 - `core`, `session`, `analyzers`, `git`, `storage`, `formatters`, `config`, `schemas` must never import `cli`, `dashboard` or `integrations`. This is what keeps the core agent-independent.
 - `web/` is browser code: it may import only types from `src/schemas` (type-only imports, erased at build time).
 - Boundaries are enforced with ESLint `no-restricted-imports` rules (see [TECHNICAL_SPEC.md §2](TECHNICAL_SPEC.md#2-typescript-configuration)) and a test that fails on violations.
@@ -327,7 +327,7 @@ Findings are derived in `core/findings.ts` from analyzer outputs using the catal
 
 ## 8. Storage Architecture
 
-- **Engine:** SQLite via `better-sqlite3` (synchronous API; adequate for a short-lived CLI).
+- **Engine:** SQLite via Node's built-in `node:sqlite` (`DatabaseSync`; synchronous API, adequate for a short-lived CLI; no native build, so it also runs inside the Claude Code plugin, ADR-0007).
 - **Location:** a single database `reposense.db` in the RepoSense home directory, never inside the repository ([TECHNICAL_SPEC.md §11](TECHNICAL_SPEC.md#11-configuration-management)).
 - **Pragmas:** `journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout=2000`, `synchronous=NORMAL`.
 - **Concurrency:** several Claude sessions may start simultaneously. WAL plus a busy timeout handles concurrent writers; each recording is one short transaction.
@@ -431,6 +431,8 @@ sequenceDiagram
 
 The skill contains no executable code; it instructs Claude to call the CLI. All analysis logic stays in the core.
 
+**Distribution.** The same hook and skill reach users in two ways. `reposense install claude` edits `settings.json` for npm installs. The Claude Code plugin in `plugin/` ships `hooks/hooks.json`, the skill and a single-file bundle of the CLI (`plugin/dist/reposense.mjs`), all built from the same `src/` ([ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md), [CLAUDE_INTEGRATION.md §11](docs/CLAUDE_INTEGRATION.md#11-plugin-distribution)). Plugin options reach the hook as `CLAUDE_PLUGIN_OPTION_*` and are read only in `src/integrations/claude/hook.ts`.
+
 ## 10. Future Agent Integrations
 
 New integrations follow the Claude pattern:
@@ -458,7 +460,7 @@ Candidate integrations (Future, [ROADMAP.md](ROADMAP.md)): Codex, Cursor, VS Cod
 - **Caps everywhere:** branches analyzed (50), recent commits (10 in scan), history count (50), file lists (200), compare commits (50).
 - **Untracked scanning** can be slow in huge trees; `workingTree.untracked` may be set to `no`.
 - **Deadline propagation:** every Git call receives `min(commandTimeout, deadline - now)`.
-- **Startup time:** keep the CLI entry lean; lazy-load `better-sqlite3`, formatters and integration modules only when needed.
+- **Startup time:** keep the CLI entry lean; lazy-load `node:sqlite`, formatters and integration modules only when needed.
 - Large-repository strategy is an open question ([DECISIONS.md, OQ-08](DECISIONS.md#open-technical-questions)).
 
 Budgets: [TECHNICAL_SPEC.md §13](TECHNICAL_SPEC.md#13-performance-requirements).

@@ -428,7 +428,7 @@ RepoSense collects no telemetry (SEC-009). Metrics are measured from the test su
 | R-3 | Users trust "in sync" claims about remotes that were never fetched. | High | Medium | UX-003 wording; freshness findings. |
 | R-4 | Malicious repository configuration executes code during scans. | Low | High | SEC-005 hardening; tests with hostile config. |
 | R-5 | Repository text injected into agent context acts as a prompt injection. | Medium | Medium | SEC-010 delimiting and sanitizing; skill guidance. |
-| R-6 | `better-sqlite3` native binary unavailable on a platform/Node combination. | Medium | Medium | Session features degrade gracefully (FR-034); see [DECISIONS.md, OQ-07](DECISIONS.md#open-technical-questions). |
+| R-6 | `node:sqlite` unavailable or changed on a Node.js line (it is still marked experimental). | Low | Medium | Session features degrade gracefully (FR-034); see [DECISIONS.md, OQ-07](DECISIONS.md#open-technical-questions). |
 | R-7 | Spawning many Git processes is slow on Windows. | Medium | Medium | Batch queries via `for-each-ref` and capability-detected atoms ([BRANCH_ANALYSIS.md §5](docs/BRANCH_ANALYSIS.md#5-computing-ahead-and-behind)). |
 | R-8 | Default-branch detection is wrong for unconventional repositories. | Medium | Medium | Report source and confidence; config override. |
 | R-9 | Scope creep into a Git client. | Medium | High | Non-goals; ADR-0005. |
@@ -450,7 +450,7 @@ RepoSense collects no telemetry (SEC-009). Metrics are measured from the test su
 | Commander.js | Library | CLI parsing. |
 | Execa | Library | Git subprocess execution. |
 | Zod | Library | Validation and schemas. |
-| better-sqlite3 | Library (native) | Session storage. |
+| `node:sqlite` | Node.js built-in | Session storage (ADR-0007). |
 | Vitest | Dev library | Tests. |
 | Claude Code | External product | Integration target; hook and skill formats owned by Anthropic. |
 

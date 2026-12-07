@@ -1,0 +1,40 @@
+{
+  "name": "reposense",
+  "displayName": "RepoSense",
+  "version": "0.1.0-dev",
+  "description": "Local-first, read-only Git intelligence: repository context at session start, and a skill for branch drift, uncommitted work, recent history and what changed since the last session.",
+  "author": {
+    "name": "RepoSense contributors"
+  },
+  "homepage": "https://github.com/dhruvht612/reposense",
+  "repository": "https://github.com/dhruvht612/reposense",
+  "license": "MIT",
+  "keywords": ["git", "repository", "branches", "context", "read-only"],
+  "network": {
+    "hosts": []
+  },
+  "userConfig": {
+    "enabled": {
+      "type": "boolean",
+      "title": "Session-start context",
+      "description": "Add a RepoSense summary of the repository to Claude's context when a session starts, resumes, clears or compacts.",
+      "default": true
+    },
+    "budget_ms": {
+      "type": "number",
+      "title": "Hook time budget (ms)",
+      "description": "Longest time the session-start analysis may take before RepoSense returns partial context.",
+      "default": 5000,
+      "min": 500,
+      "max": 9000
+    },
+    "max_chars": {
+      "type": "number",
+      "title": "Context size limit (characters)",
+      "description": "Largest RepoSense summary added to Claude's context at session start.",
+      "default": 4000,
+      "min": 500,
+      "max": 10000
+    }
+  }
+}

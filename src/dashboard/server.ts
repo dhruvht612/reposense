@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { analyzeWorkingTree } from '../analyzers/working-tree.js';
 import { diffFiles, totalsOf } from '../analyzers/history.js';
@@ -274,10 +275,8 @@ export async function startDashboard(options: DashboardOptions): Promise<Dashboa
     }
   }
 
-  const moduleDir = path.dirname(new URL(import.meta.url).pathname.startsWith('/') && process.platform === 'win32'
-    ? new URL(import.meta.url).pathname.slice(1)
-    : new URL(import.meta.url).pathname);
-  const staticRoot = path.resolve(moduleDir, '../../dist/web');
+  // dist/dashboard/server.js -> dist/web (npm); plugin/dist/reposense.mjs -> plugin/web (ADR-0008).
+  const staticRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../web');
 
   const server = createServer(async (req, res) => {
     try {

@@ -217,22 +217,38 @@ describe.skipIf(process.platform === 'win32')('hook budget with slow Git (AC-027
       await repo.commit('initial', { 'README.md': '# slow\n' });
       const realGit = (await execa('sh', ['-c', 'command -v git'])).stdout.trim();
       const slowGit = path.join(repo.baseDir, 'slow-git');
-      await writeFile(slowGit, `#!/bin/sh\n[ "$1" = version ] || sleep 5\nexec "${realGit}" "$@"\n`, { mode: 0o755 });
+      await writeFile(
+        slowGit,
+        `#!/bin/sh\n[ "$1" = version ] || sleep 5\nexec "${realGit}" "$@"\n`,
+        { mode: 0o755 },
+      );
       const budgetMs = 1500;
       const started = Date.now();
       const result = await execa(process.execPath, [BUNDLE, 'hook', 'claude-session-start'], {
         cwd: repo.root,
-        env: { ...repo.env, REPOSENSE_GIT_PATH: slowGit, CLAUDE_PLUGIN_OPTION_BUDGET_MS: String(budgetMs) },
+        env: {
+          ...repo.env,
+          REPOSENSE_GIT_PATH: slowGit,
+          CLAUDE_PLUGIN_OPTION_BUDGET_MS: String(budgetMs),
+        },
         extendEnv: false,
-        input: JSON.stringify({ session_id: 'slow-1', cwd: repo.root, hook_event_name: 'SessionStart', source: 'startup' }),
+        input: JSON.stringify({
+          session_id: 'slow-1',
+          cwd: repo.root,
+          hook_event_name: 'SessionStart',
+          source: 'startup',
+        }),
         reject: false,
         timeout: 30_000,
       });
       const elapsed = Date.now() - started;
       expect(result.exitCode).toBe(0);
       expect(elapsed).toBeLessThan(budgetMs + 500);
-      expect(result.stdout).toContain('complete="false"');
-      expect(result.stdout).toContain(`did not finish within ${budgetMs} ms`);
+      const context = (
+        JSON.parse(result.stdout) as { hookSpecificOutput: { additionalContext: string } }
+      ).hookSpecificOutput.additionalContext;
+      expect(context).toContain('complete="false"');
+      expect(context).toContain(`did not finish within ${budgetMs} ms`);
     } finally {
       await repo.cleanup();
     }

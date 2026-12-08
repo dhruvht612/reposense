@@ -74,7 +74,8 @@ jobs:
         if: steps.git-cache.outputs.cache-hit != 'true'
         run: |
           curl -fsSL https://mirrors.edge.kernel.org/pub/software/scm/git/git-2.30.9.tar.gz | tar xz
-          make -C git-2.30.9 -j4 prefix="$HOME/git-2.30" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 install
+          # Git 2.30 predates C23, where `thread_local` became a keyword; build as GNU C11.
+          make -C git-2.30.9 -j4 CFLAGS="-O2 -std=gnu11" prefix="$HOME/git-2.30" NO_CURL=1 NO_EXPAT=1 NO_GETTEXT=1 NO_TCLTK=1 NO_PERL=1 NO_PYTHON=1 install
 
       - name: Use Git 2.30
         run: |

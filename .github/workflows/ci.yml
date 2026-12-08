@@ -16,7 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-2022, macos-latest]
-        node: [22]
+        # Every supported Node.js LTS line (engines: >=22.13; NFR-004, AC-035).
+        node: [22, 24]
 
     steps:
       - name: Checkout
@@ -37,8 +38,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Coverage thresholds for src/git, analyzers, core and session (AC-037) live in vitest.config.ts.
       - name: Test
-        run: npm test
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build
@@ -52,3 +54,29 @@ jobs:
           git status --porcelain -- plugin
           test -z "$(git status --porcelain -- plugin)"
 
+  # Minimum supported Git (NFR-005, AC-035): Debian bullseye ships Git 2.30.2.
+  git-minimum:
+    name: debian bullseye / git 2.30 / node 22
+    runs-on: ubuntu-latest
+    container: debian:bullseye
+    steps:
+      - name: Install Git 2.30
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+          git --version | grep -q 'git version 2\.30\.'
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test
+        run: npm test

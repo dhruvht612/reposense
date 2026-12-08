@@ -26,12 +26,16 @@ No version of RepoSense has been released yet.
 
 - `since-last-session` and the hook's "since last session" section classify changed refs with Git ancestry. A ref is reported as advanced (with a commit count) or rewritten. A deleted branch already contained in the default branch is marked merged. Newly merged branches and the default branch's progress are reported. A baseline commit that no longer exists is reported as rewritten with a note. Previously every changed ref showed as "rewritten".
 - Stored scans are pruned after each recorded scan (FR-035): 90 days and 200 per worktree by default. The baseline in use and the latest scan of a recent Claude session are kept.
+- Every fatal error now prints a `hint:` line (UX-005). An invalid option or argument value (for example `--max-branches abc` or `compare a..b`) is reported as `E_INVALID_INPUT` instead of `E_USAGE`; the exit code stays 2.
+- Claude-format output listed user actions such as `git pull` and `git fetch` under "Suggested read-only checks". That section now lists only read-only checks (AC-025).
+- Dashboard: unknown query parameters are rejected with 400 (SEC-019); malformed queries and scan bodies return 400 instead of 500; every scan of one server run joins one `dashboard` session (FR-077); and the Sessions page classifies changed refs with Git ancestry, so an advanced branch is no longer shown as rewritten (FR-075).
 - `--help` and `--version` no longer print a stray `reposense: error:` line, and usage errors are reported once instead of twice.
 - The `/reposense` skill now pre-approves commands with the documented `allowed-tools: Bash(reposense *)`, replacing the undocumented `Bash(reposense:*)`. Re-running `reposense install claude` updates an unmodified installed skill.
 - Session comparison read stored scans with their raw SQLite column names (`started_at`, `ref_name`) instead of the camelCase fields the code expects. As a result, `since-last-session`, the hook's "since last session" section, and the dashboard's sessions page showed the baseline as "unknown" and reported every branch as both added and deleted. `--scan <id>` was also always rejected. Every storage read now maps columns to camelCase.
 
 ### Changed
 
+- Test coverage for the v0.1.0 acceptance criteria: analyzer, CLI, report-contract, dashboard API and dashboard component tests, a no-network test, and a check that every PRD acceptance criterion has a test. CI now enforces 85 % line coverage for `src/git`, `src/analyzers`, `src/core` and `src/session`, runs on Node.js 22 and 24, and adds a job with Git 2.30 (the minimum supported version).
 - Session storage uses Node's built-in `node:sqlite` instead of `better-sqlite3` ([ADR-0007](docs/decisions/0007-node-sqlite-instead-of-better-sqlite3.md)). It needs no native build, and its experimental-feature warning is filtered. Runtime dependencies are now `commander`, `execa` and `zod`. Existing `reposense.db` files open unchanged.
 - The minimum Node.js version is now **22.13** (was 22.12), the first 22.x release where `node:sqlite` works without a flag.
 - README links the documentation suite and replaces Chalk with Node's built-in `util.styleText` in the technology stack.

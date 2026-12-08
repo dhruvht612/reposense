@@ -63,7 +63,7 @@ function baselineRecordedPaths(baseline: { paths: Array<unknown>; scan: { staged
  * Ancestry facts for the session diff (SESSION_TRACKING.md §6; FR-032-FR-034). Git calls share
  * the runner's concurrency limit. A failed check leaves the ref out, so it is reported as rewritten.
  */
-async function gatherAncestry(repo: RepoHandle, baseline: Snapshot, currentRefs: DiffRef[], currentBaseOid: string | null): Promise<Ancestry> {
+export async function gatherAncestry(repo: RepoHandle, baseline: Snapshot, currentRefs: DiffRef[], currentBaseOid: string | null): Promise<Ancestry> {
   const safe = async <T>(fn: () => Promise<T>): Promise<T | undefined> => {
     try {
       return await fn();

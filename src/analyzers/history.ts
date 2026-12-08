@@ -99,9 +99,9 @@ export function totalsOf(files: FileChange[]): { files: number; insertions: numb
 /** One commit's metadata and changed files against its first parent (no diff text). */
 export async function commitDetail(repo: RepoHandle, oid: string): Promise<{ commit: Commit; parents: string[]; files: FileChange[] }> {
   const exists = await repo.git.run(repo.root, ['cat-file', '-e', `${oid}^{commit}`]);
-  if (exists.exitCode !== 0) throw new RepoSenseError('E_REF_NOT_FOUND', `unknown commit: ${oid}`);
+  if (exists.exitCode !== 0) throw new RepoSenseError('E_REF_NOT_FOUND', `unknown commit: ${oid}`, { hint: 'pass a full commit ID from `reposense history`' });
   const [raw] = await readLog(repo, { revisions: [oid], maxCount: 1 });
-  if (!raw) throw new RepoSenseError('E_REF_NOT_FOUND', `unknown commit: ${oid}`);
+  if (!raw) throw new RepoSenseError('E_REF_NOT_FOUND', `unknown commit: ${oid}`, { hint: 'pass a full commit ID from `reposense history`' });
   let files: FileChange[];
   if (raw.parents.length > 0) {
     files = await diffFiles(repo, `${oid}^1`, oid, false);

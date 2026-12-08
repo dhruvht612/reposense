@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Test files contain class names as data; they must not change the shipped CSS. */
+@source not "./**/*.test.tsx";
+@source not "./test-fixtures.json";
 
 :root {
   color-scheme: light;

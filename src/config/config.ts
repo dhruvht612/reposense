@@ -33,7 +33,7 @@ export function resolveHome(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.REPOSENSE_HOME;
   if (override) {
     if (!path.isAbsolute(override)) {
-      throw new RepoSenseError('E_CONFIG_INVALID', `REPOSENSE_HOME must be an absolute path: ${override}`);
+      throw new RepoSenseError('E_CONFIG_INVALID', `REPOSENSE_HOME must be an absolute path: ${override}`, { hint: 'set REPOSENSE_HOME to an absolute path or unset it' });
     }
     return override;
   }
@@ -66,20 +66,20 @@ async function readJsonFile<T>(file: string, schema: z.ZodType<T>, options: { re
   }
   if (!info.isFile() && !info.isSymbolicLink()) return null;
   if (info.size > MAX_CONFIG_BYTES) {
-    throw new RepoSenseError('E_CONFIG_INVALID', `config file is larger than 256 KiB: ${file}`);
+    throw new RepoSenseError('E_CONFIG_INVALID', `config file is larger than 256 KiB: ${file}`, { hint: 'fix or remove the file; the keys are listed in docs/CLI_REFERENCE.md' });
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(await readFile(file, 'utf8'));
   } catch (error) {
-    throw new RepoSenseError('E_CONFIG_INVALID', `config file is not valid JSON: ${file}`, { cause: error });
+    throw new RepoSenseError('E_CONFIG_INVALID', `config file is not valid JSON: ${file}`, { cause: error, hint: 'fix the JSON syntax or remove the file' });
   }
   const result = schema.safeParse(parsed);
   if (!result.success) {
     const issue = result.error.issues[0];
     const where = issue?.path.join('.') ?? '';
     const what = issue?.code === 'unrecognized_keys' ? `unknown key "${issue.keys.join('", "')}"` : (issue?.message ?? 'invalid');
-    throw new RepoSenseError('E_CONFIG_INVALID', `invalid config ${file}${where ? ` at "${where}"` : ''}: ${what}`);
+    throw new RepoSenseError('E_CONFIG_INVALID', `invalid config ${file}${where ? ` at "${where}"` : ''}: ${what}`, { hint: 'fix or remove the file; the keys are listed in docs/CLI_REFERENCE.md' });
   }
   return result.data;
 }
@@ -112,7 +112,7 @@ export async function loadUserConfig(sources: ConfigSources): Promise<EffectiveC
   let config = deepMerge(DEFAULTS, await readJsonFile(path.join(sources.home, 'config.json'), UserConfigSchema, { rejectSymlink: false }));
   if (sources.configPath) {
     const extra = await readJsonFile(path.resolve(sources.configPath), UserConfigSchema, { rejectSymlink: false });
-    if (!extra) throw new RepoSenseError('E_CONFIG_INVALID', `config file not found: ${sources.configPath}`);
+    if (!extra) throw new RepoSenseError('E_CONFIG_INVALID', `config file not found: ${sources.configPath}`, { hint: 'check the --config path' });
     config = deepMerge(config, extra);
   }
   return config;

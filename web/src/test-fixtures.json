@@ -1,0 +1,370 @@
+{
+  "scan": {
+    "schemaVersion": "1.0",
+    "tool": {
+      "name": "reposense",
+      "version": "0.1.0-dev"
+    },
+    "generatedAt": "2026-12-08T04:00:52.852Z",
+    "durationMs": 494,
+    "complete": true,
+    "scanErrors": [],
+    "repository": {
+      "id": null,
+      "name": "demo",
+      "root": "/repo/demo",
+      "gitDir": "/repo/demo/.git",
+      "commonDir": "/repo/demo/.git",
+      "isLinkedWorktree": false,
+      "gitVersion": "2.53.0",
+      "shallow": false
+    },
+    "head": {
+      "branch": "main",
+      "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+      "detached": false,
+      "unborn": false,
+      "upstream": {
+        "state": "none",
+        "name": null,
+        "ref": null,
+        "sync": null
+      }
+    },
+    "command": "scan",
+    "defaultBranch": {
+      "name": "main",
+      "localRef": "refs/heads/main",
+      "comparisonRef": "refs/heads/main",
+      "source": "conventional-name",
+      "confidence": "medium"
+    },
+    "operation": {
+      "state": "none",
+      "detail": null
+    },
+    "workingTree": {
+      "clean": true,
+      "counts": {
+        "staged": 0,
+        "unstaged": 0,
+        "untracked": 0,
+        "conflicted": 0,
+        "deleted": 0,
+        "renamed": 0
+      },
+      "staged": [],
+      "unstaged": [],
+      "untracked": [],
+      "conflicted": [],
+      "untrackedScanned": true,
+      "lineStats": {
+        "staged": {
+          "insertions": 0,
+          "deletions": 0
+        },
+        "unstaged": {
+          "insertions": 0,
+          "deletions": 0
+        }
+      },
+      "truncated": false
+    },
+    "worktrees": [
+      {
+        "path": "/repo/demo",
+        "branch": "main",
+        "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+        "isCurrent": true,
+        "isMain": true,
+        "locked": false,
+        "prunable": false
+      }
+    ],
+    "remotes": [],
+    "remoteFreshness": {
+      "lastFetchAt": null,
+      "ageHours": null,
+      "state": "unknown",
+      "basis": "FETCH_HEAD"
+    },
+    "branchesAnalyzed": 1,
+    "branchesSkipped": 0,
+    "branches": [
+      {
+        "name": "main",
+        "ref": "refs/heads/main",
+        "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+        "isCurrent": true,
+        "checkedOutIn": null,
+        "tipCommittedAt": "2024-01-01T00:00:00.000Z",
+        "ageDays": 1072,
+        "upstream": {
+          "state": "none",
+          "name": null,
+          "ref": null,
+          "sync": null
+        },
+        "base": null,
+        "stale": false,
+        "mergedIntoDefault": true
+      }
+    ],
+    "recentCommits": [
+      {
+        "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+        "shortOid": "f48b207",
+        "subject": "initial",
+        "authorName": "Demo",
+        "authoredAt": "2024-01-01T00:00:00.000Z",
+        "committedAt": "2024-01-01T00:00:00.000Z",
+        "isMerge": false,
+        "stats": {
+          "files": 1,
+          "insertions": 1,
+          "deletions": 0
+        }
+      }
+    ],
+    "changesAgainstDefault": {
+      "baseRef": "refs/heads/main",
+      "mergeBase": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+      "files": [],
+      "totals": {
+        "files": 0,
+        "insertions": 0,
+        "deletions": 0
+      },
+      "truncated": false
+    },
+    "findings": [
+      {
+        "code": "NO_REMOTES",
+        "severity": "info",
+        "subject": {
+          "type": "repository",
+          "name": "demo"
+        },
+        "message": "This repository has no remotes; comparisons use local branches only."
+      }
+    ]
+  },
+  "branches": {
+    "schemaVersion": "1.0",
+    "tool": {
+      "name": "reposense",
+      "version": "0.1.0-dev"
+    },
+    "generatedAt": "2026-12-08T04:00:53.669Z",
+    "durationMs": 254,
+    "complete": true,
+    "scanErrors": [],
+    "repository": {
+      "id": null,
+      "name": "demo",
+      "root": "/repo/demo",
+      "gitDir": "/repo/demo/.git",
+      "commonDir": "/repo/demo/.git",
+      "isLinkedWorktree": false,
+      "gitVersion": "2.53.0",
+      "shallow": false
+    },
+    "head": {
+      "branch": "main",
+      "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+      "detached": false,
+      "unborn": false,
+      "upstream": {
+        "state": "none",
+        "name": null,
+        "ref": null,
+        "sync": null
+      }
+    },
+    "command": "branches",
+    "defaultBranch": {
+      "name": "main",
+      "localRef": "refs/heads/main",
+      "comparisonRef": "refs/heads/main",
+      "source": "conventional-name",
+      "confidence": "medium"
+    },
+    "worktrees": [
+      {
+        "path": "/repo/demo",
+        "branch": "main",
+        "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+        "isCurrent": true,
+        "isMain": true,
+        "locked": false,
+        "prunable": false
+      }
+    ],
+    "remotes": [],
+    "remoteFreshness": {
+      "lastFetchAt": null,
+      "ageHours": null,
+      "state": "unknown",
+      "basis": "FETCH_HEAD"
+    },
+    "branchesAnalyzed": 1,
+    "branchesSkipped": 0,
+    "branches": [
+      {
+        "name": "main",
+        "ref": "refs/heads/main",
+        "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+        "isCurrent": true,
+        "checkedOutIn": null,
+        "tipCommittedAt": "2024-01-01T00:00:00.000Z",
+        "ageDays": 1072,
+        "upstream": {
+          "state": "none",
+          "name": null,
+          "ref": null,
+          "sync": null
+        },
+        "base": null,
+        "stale": false,
+        "mergedIntoDefault": true
+      }
+    ],
+    "remoteOnlyBranches": [],
+    "findings": [
+      {
+        "code": "NO_REMOTES",
+        "severity": "info",
+        "subject": {
+          "type": "repository",
+          "name": "demo"
+        },
+        "message": "This repository has no remotes; comparisons use local branches only."
+      }
+    ]
+  },
+  "history": {
+    "schemaVersion": "1.0",
+    "tool": {
+      "name": "reposense",
+      "version": "0.1.0-dev"
+    },
+    "generatedAt": "2026-12-08T04:00:54.471Z",
+    "durationMs": 219,
+    "complete": true,
+    "scanErrors": [],
+    "repository": {
+      "id": null,
+      "name": "demo",
+      "root": "/repo/demo",
+      "gitDir": "/repo/demo/.git",
+      "commonDir": "/repo/demo/.git",
+      "isLinkedWorktree": false,
+      "gitVersion": "2.53.0",
+      "shallow": false
+    },
+    "head": {
+      "branch": "main",
+      "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+      "detached": false,
+      "unborn": false,
+      "upstream": {
+        "state": "none",
+        "name": null,
+        "ref": null,
+        "sync": null
+      }
+    },
+    "command": "history",
+    "history": {
+      "ref": "HEAD",
+      "all": false,
+      "since": "2016-12-10T04:00:54.055Z",
+      "until": null,
+      "commits": [
+        {
+          "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+          "shortOid": "f48b207",
+          "subject": "initial",
+          "authorName": "Demo",
+          "authoredAt": "2024-01-01T00:00:00.000Z",
+          "committedAt": "2024-01-01T00:00:00.000Z",
+          "isMerge": false
+        }
+      ],
+      "total": 1,
+      "truncated": false
+    }
+  },
+  "status": {
+    "schemaVersion": "1.0",
+    "tool": {
+      "name": "reposense",
+      "version": "0.1.0-dev"
+    },
+    "generatedAt": "2026-12-08T04:00:55.170Z",
+    "durationMs": 132,
+    "complete": true,
+    "scanErrors": [],
+    "repository": {
+      "id": null,
+      "name": "demo",
+      "root": "/repo/demo",
+      "gitDir": "/repo/demo/.git",
+      "commonDir": "/repo/demo/.git",
+      "isLinkedWorktree": false,
+      "gitVersion": "2.53.0",
+      "shallow": false
+    },
+    "head": {
+      "branch": "main",
+      "oid": "f48b2075d25185b15446ddc6610c20387ec1bd4f",
+      "detached": false,
+      "unborn": false,
+      "upstream": {
+        "state": "none",
+        "name": null,
+        "ref": null,
+        "sync": null
+      }
+    },
+    "command": "status",
+    "operation": {
+      "state": "none",
+      "detail": null
+    },
+    "workingTree": {
+      "clean": true,
+      "counts": {
+        "staged": 0,
+        "unstaged": 0,
+        "untracked": 0,
+        "conflicted": 0,
+        "deleted": 0,
+        "renamed": 0
+      },
+      "staged": [],
+      "unstaged": [],
+      "untracked": [],
+      "conflicted": [],
+      "untrackedScanned": true,
+      "lineStats": {
+        "staged": {
+          "insertions": 0,
+          "deletions": 0
+        },
+        "unstaged": {
+          "insertions": 0,
+          "deletions": 0
+        }
+      },
+      "truncated": false
+    },
+    "remoteFreshness": {
+      "lastFetchAt": null,
+      "ageHours": null,
+      "state": "unknown",
+      "basis": "FETCH_HEAD"
+    },
+    "findings": []
+  }
+}

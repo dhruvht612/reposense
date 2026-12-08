@@ -12,7 +12,7 @@ import { openRepository, scanRepository, getStatus, getBranches, compareRefs, ge
 import { RepoSenseError } from '../schemas/errors.js';
 import { intInRange, RefInputSchema, WhenSchema } from '../schemas/input.js';
 import type { ScanReport } from '../schemas/report.js';
-import { recordScan } from '../session/record.js';
+import { gatherAncestry, recordScan } from '../session/record.js';
 import { openDatabase } from '../storage/db.js';
 import { getScanSnapshot, listScansForWorktree, listSessionsForWorktree, getRepositoryByCommonDir, normalizePathKey } from '../storage/store.js';
 import { computeSessionSection } from '../session/diff.js';
@@ -32,6 +32,8 @@ interface RepoEntry {
   lastScanAt: number;
   scanning: Promise<ScanReport> | null;
   lastScanStartedAt: number;
+  /** FR-077: every scan of one server run joins one `dashboard` session. */
+  sessionKey: string;
 }
 
 interface JsonError {
@@ -65,6 +67,13 @@ function sendError(res: ServerResponse, error: unknown): void {
   }
   if (error instanceof SyntaxError) {
     sendJson(res, 400, { error: { code: 'E_INVALID_INPUT', message: 'invalid JSON body' } });
+    return;
+  }
+  // Query and body validation (SEC-019): unknown or malformed parameters are client errors.
+  if (error instanceof z.ZodError) {
+    const issue = error.issues[0];
+    const what = issue?.code === 'unrecognized_keys' ? `unknown parameter "${issue.keys.join('", "')}"` : `${issue?.path.join('.') || 'input'}: ${issue?.message ?? 'invalid'}`;
+    sendJson(res, 400, { error: { code: 'E_INVALID_INPUT', message: what } });
     return;
   }
   const message = error instanceof Error ? error.message : String(error);
@@ -114,15 +123,15 @@ function getQuery(url: URL): Record<string, string> {
   return out;
 }
 
-const repoQuery = z.object({ repo: z.string().min(1).max(128) });
-const compareQuery = z.object({ repo: z.string().min(1).max(128), base: RefInputSchema, head: RefInputSchema.optional() });
+const repoQuery = z.object({ repo: z.string().min(1).max(128) }).strict();
+const compareQuery = z.object({ repo: z.string().min(1).max(128), base: RefInputSchema, head: RefInputSchema.optional() }).strict();
 const commitsQuery = z.object({
   repo: z.string().min(1).max(128),
   ref: RefInputSchema.optional(),
   all: z.enum(['true', 'false', '1', '0']).optional(),
   since: z.string().optional(),
   limit: z.string().optional(),
-});
+}).strict();
 const scanBodySchema = z.object({
   staleDays: intInRange(1, 3650).optional(),
   maxBranches: intInRange(1, 1000).optional(),
@@ -197,6 +206,7 @@ async function maybeRecordScan(entry: RepoEntry, report: ScanReport, env: NodeJS
       home: entry.ctx.home,
       trigger: 'dashboard-scan',
       sessionSource: 'dashboard',
+      externalSessionId: entry.sessionKey,
     });
     return { ...report, ...(record.scanId ? { scanId: record.scanId } : {}), session: record.session };
   } catch (error) {
@@ -264,7 +274,7 @@ export async function startDashboard(options: DashboardOptions): Promise<Dashboa
     // stable opaque id per run derived from token+commonDir so it's not guessable/stable across runs
     const id = opaqueId(`${token}\n${ctx.repo.commonDir}\n${ctx.repo.root}`);
     if (!entries.has(id)) {
-      entries.set(id, { id, path: ctx.repo.root, ctx, lastScan: null, lastScanAt: 0, scanning: null, lastScanStartedAt: 0 });
+      entries.set(id, { id, path: ctx.repo.root, ctx, lastScan: null, lastScanAt: 0, scanning: null, lastScanStartedAt: 0, sessionKey: `dashboard-${opaqueId(token)}` });
     }
   }
 
@@ -509,7 +519,9 @@ async function readSessions(entry: RepoEntry, home: string): Promise<unknown> {
         const current = getScanSnapshot(db.db, scans[i]!.id);
         const baseline = i + 1 < scans.length ? getScanSnapshot(db.db, scans[i + 1]!.id) : null;
         if (current) {
-          const currentRefs = current.refs.map((r) => ({ refName: r.refName, oid: r.oid }));
+          const currentRefs = current.refs;
+          // FR-075: classify changed refs with Git ancestry, as since-last-session does.
+          const ancestry = baseline ? await gatherAncestry(entry.ctx.repo, baseline, currentRefs, current.scan.defaultComparisonOid) : undefined;
           const session = computeSessionSection({
             baseline,
             current: {
@@ -528,6 +540,7 @@ async function readSessions(entry: RepoEntry, home: string): Promise<unknown> {
               // the rest not used by diff
             } as unknown as ScanReport,
             currentRefs,
+            ...(ancestry ? { ancestry } : {}),
             pathsAvailable: false,
             currentDefaultComparisonOid: current.scan.defaultComparisonOid,
           });

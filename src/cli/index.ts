@@ -98,8 +98,11 @@ function handleError(error: unknown, format: Format, _logger: ReturnType<typeof 
     // --help / --version: Commander has already printed the output; exit quietly.
     if (error.exitCode === 0) process.exit(0);
     const message = error.message.replace(/^error: /, '');
-    if (format === 'json') process.stdout.write(fatalJson('E_USAGE', message));
-    else process.stderr.write(`reposense: error: ${message}\n`);
+    // A value rejected by an option/argument parser is invalid input; anything else is usage (TECHNICAL_SPEC §10).
+    const code = error.code === 'commander.invalidArgument' ? 'E_INVALID_INPUT' : 'E_USAGE';
+    const hint = 'run `reposense <command> --help` for usage';
+    if (format === 'json') process.stdout.write(fatalJson(code, message, hint));
+    else process.stderr.write(`reposense: error: ${message}\n  hint: ${hint}\n`);
     process.exit(2);
   }
   if (error instanceof RepoSenseError) {
@@ -291,7 +294,7 @@ export function createProgram(): Command {
         const format = resolveFormat(opts);
               const local = this.opts() as { since?: Date; until?: Date; ref?: string; all?: boolean; maxCount?: number; stat?: boolean };
         if (local.ref && local.all) {
-          throw new RepoSenseError('E_USAGE', '--ref and --all are mutually exclusive');
+          throw new RepoSenseError('E_USAGE', '--ref and --all are mutually exclusive', { hint: 'pass only one of --ref and --all' });
         }
         const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
           const report = await getHistory(ctx, {
@@ -320,7 +323,7 @@ export function createProgram(): Command {
         const opts = getGlobals(this);
         const format = resolveFormat(opts);
               const local = this.opts() as { session?: string; scan?: string; record?: boolean; maxBranches?: number };
-        if (local.session && local.scan) throw new RepoSenseError('E_USAGE', '--session and --scan are mutually exclusive');
+        if (local.session && local.scan) throw new RepoSenseError('E_USAGE', '--session and --scan are mutually exclusive', { hint: 'pass only one of --session and --scan' });
         const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
           if (local.maxBranches !== undefined) ctx.config.branches.maxBranches = local.maxBranches;
           const base = await scanRepository(ctx);
@@ -436,7 +439,7 @@ export function createProgram(): Command {
         await plan.apply();
       } catch (error) {
         if (error instanceof RepoSenseError) throw error;
-        throw new RepoSenseError('E_INSTALL_FAILED', `${mode} failed: ${(error as Error).message}`, { cause: error });
+        throw new RepoSenseError('E_INSTALL_FAILED', `${mode} failed: ${(error as Error).message}`, { cause: error, hint: 'rerun with --dry-run to see the plan' });
       }
       process.stdout.write(mode === 'install' ? 'Installed. New Claude Code sessions will receive RepoSense context.\n' : 'Uninstalled.\n');
     });

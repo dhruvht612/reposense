@@ -39,8 +39,10 @@ export interface SyntheticRepo {
   readonly baseDir: string;
   /** Isolated environment (GIT_CONFIG_GLOBAL, HOME, TZ, ...) for every Git invocation. */
   readonly env: Record<string, string>;
-  /** Runs Git with the isolated environment. Non-zero exits are returned, not thrown. */
+  /** Runs Git with the isolated environment, throwing on a non-zero exit. */
   git(...args: string[]): Promise<GitResult>;
+  /** Runs Git expecting it may fail (a conflicting merge, rebase, ...); the exit code is returned. */
+  tryGit(...args: string[]): Promise<GitResult>;
   /** Runs Git and returns trimmed stdout, throwing on a non-zero exit. */
   gitText(...args: string[]): Promise<string>;
   /** Writes (or deletes when the value is null) working-tree files. */
@@ -205,6 +207,10 @@ export async function createRepo(options: CreateRepoOptions = {}): Promise<Synth
 
     async git(...args) {
       return runGit(root, env, args);
+    },
+
+    async tryGit(...args) {
+      return runGit(root, env, args, { allowFailure: true });
     },
 
     async gitText(...args) {

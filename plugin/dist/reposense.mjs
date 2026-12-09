@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { EventEmitter, addAbortListener, on, once, setMaxListeners } from "node:events";
 import childProcess, { ChildProcess, execFile, spawn, spawnSync } from "node:child_process";
 import path from "node:path";

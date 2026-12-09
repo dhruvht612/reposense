@@ -34,6 +34,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "bench": "vitest run --config vitest.perf.config.ts",
+    "prepack": "npm run build",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

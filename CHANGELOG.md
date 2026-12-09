@@ -29,6 +29,8 @@ First release. Install it as a Claude Code plugin (`/plugin marketplace add dhru
 ### Deferred
 
 - The `FILE_OVERLAP` finding (FR-025, AC-016) is MVP-should and is not in v0.1.0.
+- Terminal color (FR-040) and a published JSON Schema file for the JSON output (FR-041) move to the next release. JSON output already carries `schemaVersion` and is validated against the internal schema.
+- The Claude Code plugin is verified in real sessions on Windows; macOS and Linux checks follow after the release.
 
 ### Fixed
 

@@ -33,7 +33,7 @@ As of 2026-12-07, `main` @ `83c7987` (PRs #1–#3). There are 132 tests, and CI 
 | 3 — Sessions | ✅ Done | SQLite storage (`node:sqlite`) and migrations; session identity (CLI, env, Claude); baseline selection; scan recording (`--no-record`); `since-last-session` (`--session`, `--scan`, `--record`); ancestry classification (advanced, rewritten, deleted-merged, missing commits), newly merged and default-branch progress (FR-032–FR-034); retention (FR-035); S-17 (AC-018), AC-019 unreachable-baseline and AC-020 tests | — (`HISTORY_REWRITTEN` finding and AC-017–AC-020 tests are done.) |
 | 4 — Claude Code | 🟡 Mostly done | `hook claude-session-start` (budget, sources, recording, `CLAUDE_ENV_FILE`); `/reposense` skill; `install claude` / `uninstall claude`; Claude Code plugin with marketplace and userConfig (ADR-0008, verified with `claude -p --plugin-dir` on Windows); AC-026, AC-028, AC-029, AC-030 tests. Verified in real Claude Code on Windows (V-01, V-02, V-03, V-05, V-07, V-10, V-12, V-13, V-14) | Real-installation checks on macOS and Linux (the slow-Git AC-027 test runs there in CI). `resume`, `compact` and user scope. The official-docs check and resolving the [VERIFY] markers. |
 | Dashboard (ADR-0006) | 🟡 MVP shipped | `reposense dashboard`: loopback server, token auth, read-only APIs, React UI | A real-browser 375 px layout check (the AC-056 component test checks markup only). (API and component tests AC-045–AC-056 are done.) |
-| 5 — Release | 🟡 In progress | Benchmarks, CI install smoke test, `npm audit`, version 0.1.0, docs pass, CHANGELOG | macOS/Linux Claude Code check; FR-040, FR-041; tag and GitHub release |
+| 5 — Release | 🟡 In progress | Benchmarks, CI install smoke test, `npm audit`, version 0.1.0, docs pass, CHANGELOG | Tag and GitHub release. After it: macOS/Linux Claude Code check; FR-040, FR-041 next release |
 
 ---
 
@@ -167,7 +167,7 @@ As of 2026-12-07, `main` @ `83c7987` (PRs #1–#3). There are 132 tests, and CI 
 
 ## Phase 5 — Quality and Release (v0.1.0)
 
-**Status: In progress** (2026-12-08). Done: CI matrix with Git 2.30 and per-PR plus nightly benchmarks (AC-033 met on all three OSes); AC traceability check; `npm audit` clean; tarball install smoke test on 3 OSes in CI (it found and fixed a missing `bin` shebang); version 0.1.0; documentation pass; CHANGELOG `0.1.0` entry. Remaining: the macOS/Linux Claude Code check, the MVP gaps FR-040 (terminal color) and FR-041 (published JSON Schema), then the tag and GitHub release. npm registry publish, provenance and WSL verification come after v0.1.0.
+**Status: In progress** (2026-12-08). Done: CI matrix with Git 2.30 and per-PR plus nightly benchmarks (AC-033 met on all three OSes); AC traceability check; `npm audit` clean; tarball install smoke test on 3 OSes in CI (it found and fixed a missing `bin` shebang); version 0.1.0; documentation pass; CHANGELOG `0.1.0` entry. Remaining: the tag and GitHub release. Deferred to the next release (CHANGELOG): FR-040 (terminal color), FR-041 (published JSON Schema), FR-025 (file overlap); the macOS/Linux Claude Code check follows the release. npm registry publish, provenance and WSL verification also come after v0.1.0.
 
 **Goal:** a trustworthy first public release.
 

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> **Status:** RepoSense is implemented and runs from source (v0.1.0-dev). This guide was written before the implementation, so not every message below has been checked against the actual output yet; that check is part of the Phase 5 documentation pass. Error codes and exit codes come from [TECHNICAL_SPEC.md §10](../TECHNICAL_SPEC.md#10-error-handling).
+> **Status:** RepoSense v0.1.0. This guide was written before the implementation, so not every message below has been checked against the actual output yet; that check is part of the Phase 5 documentation pass. Error codes and exit codes come from [TECHNICAL_SPEC.md §10](../TECHNICAL_SPEC.md#10-error-handling).
 
 General diagnostics:
 

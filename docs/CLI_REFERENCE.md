@@ -1,6 +1,6 @@
 # CLI Reference
 
-> **Status: Implemented (v0.1.0-dev).** Every command below exists. Two known gaps: `since-last-session` reports every changed branch as *rewritten* (ancestry classification is planned), and `--help` / `--version` print a stray `reposense: error:` line after their output. This reference remains the goal for v0.1.0 and is normative together with [TECHNICAL_SPEC.md §5–6](../TECHNICAL_SPEC.md#5-cli-design). If they ever disagree, TECHNICAL_SPEC.md wins and this file must be fixed.
+> **Status: Implemented (v0.1.0).** Every command below exists. This reference remains the goal for v0.1.0 and is normative together with [TECHNICAL_SPEC.md §5–6](../TECHNICAL_SPEC.md#5-cli-design). If they ever disagree, TECHNICAL_SPEC.md wins and this file must be fixed.
 
 ## Synopsis
 

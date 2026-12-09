@@ -109,7 +109,8 @@ export function formatClaude(report: Report, options: ClaudeFormatOptions = {}):
   if ('findings' in report && report.findings) {
     const seen = new Set<string>();
     for (const f of report.findings) {
-      const cmd = f.suggestion?.command;
+      // AC-025: user actions such as `git pull` are not read-only checks, so they are left out here.
+      const cmd = f.suggestion?.kind === 'inspect' ? f.suggestion.command : undefined;
       if (cmd && !seen.has(cmd)) { seen.add(cmd); suggested.push(`- ${s(cmd, 160)}`); }
       if (suggested.length >= 4) break;
     }

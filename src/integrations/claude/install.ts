@@ -27,7 +27,7 @@ export interface Targets {
 
 export function resolveTargets(scope: Scope, options: { home: string; userHome?: string; projectRoot?: string }): Targets {
   const base = scope === 'user' ? (options.userHome ?? os.homedir()) : options.projectRoot;
-  if (!base) throw new RepoSenseError('E_INSTALL_FAILED', 'project scope requires a repository root');
+  if (!base) throw new RepoSenseError('E_INSTALL_FAILED', 'project scope requires a repository root', { hint: 'run inside a Git repository or use --scope user' });
   const claudeDir = path.join(base, '.claude');
   const suffix = scope === 'user' ? 'user' : `project-${createHash('sha256').update(path.resolve(base)).digest('hex').slice(0, 12)}`;
   return {
@@ -110,7 +110,7 @@ async function readText(file: string): Promise<string | null> {
     return await readFile(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw new RepoSenseError('E_INSTALL_FAILED', `cannot read ${file}: ${(error as Error).message}`, { cause: error });
+    throw new RepoSenseError('E_INSTALL_FAILED', `cannot read ${file}: ${(error as Error).message}`, { cause: error, hint: 'check the file permissions' });
   }
 }
 
@@ -203,7 +203,7 @@ export async function planInstall(options: InstallOptions): Promise<Plan> {
     try {
       merged = mergeInstall(original, options.command);
     } catch (error) {
-      throw new RepoSenseError('E_INSTALL_FAILED', `${targets.settingsPath}: ${(error as Error).message}; nothing was changed`);
+      throw new RepoSenseError('E_INSTALL_FAILED', `${targets.settingsPath}: ${(error as Error).message}; nothing was changed`, { hint: 'check the file permissions and rerun' });
     }
     if (!previous) {
       createdHooks = merged.createdHooks;
@@ -274,7 +274,7 @@ export async function planInstall(options: InstallOptions): Promise<Plan> {
       if (options.hook) {
         const check = parseSettings(await readText(targets.settingsPath), targets.settingsPath);
         if (mergeInstall(check, options.command).changed) {
-          throw new RepoSenseError('E_INSTALL_FAILED', `verification failed: hook entry not found in ${targets.settingsPath}`);
+          throw new RepoSenseError('E_INSTALL_FAILED', `verification failed: hook entry not found in ${targets.settingsPath}`, { hint: 'run `reposense install --dry-run` and check the settings file' });
         }
       }
     },

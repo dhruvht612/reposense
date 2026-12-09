@@ -4,7 +4,7 @@
 // hand (the claude CLI is not available in CI) and recorded in CLAUDE_INTEGRATION.md.
 import { execa } from 'execa';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -206,4 +206,51 @@ describe('the committed bundle', () => {
     expect(result.exitCode).not.toBe(0);
     expect(result.stderr).toContain('running as a Claude Code plugin');
   });
+});
+
+// A wrapper Git that answers `git version` at once and sleeps before every other command. POSIX
+// only: Windows cannot run a script as REPOSENSE_GIT_PATH without a shell.
+describe.skipIf(process.platform === 'win32')('hook budget with slow Git (AC-027, FR-055)', () => {
+  it('AC-027: exits 0 within budget + 500 ms and outputs a context marked incomplete', async () => {
+    const repo = await createRepo({ name: 'reposense-slow-git' });
+    try {
+      await repo.commit('initial', { 'README.md': '# slow\n' });
+      const realGit = (await execa('sh', ['-c', 'command -v git'])).stdout.trim();
+      const slowGit = path.join(repo.baseDir, 'slow-git');
+      await writeFile(
+        slowGit,
+        `#!/bin/sh\n[ "$1" = version ] || sleep 5\nexec "${realGit}" "$@"\n`,
+        { mode: 0o755 },
+      );
+      const budgetMs = 1500;
+      const started = Date.now();
+      const result = await execa(process.execPath, [BUNDLE, 'hook', 'claude-session-start'], {
+        cwd: repo.root,
+        env: {
+          ...repo.env,
+          REPOSENSE_GIT_PATH: slowGit,
+          CLAUDE_PLUGIN_OPTION_BUDGET_MS: String(budgetMs),
+        },
+        extendEnv: false,
+        input: JSON.stringify({
+          session_id: 'slow-1',
+          cwd: repo.root,
+          hook_event_name: 'SessionStart',
+          source: 'startup',
+        }),
+        reject: false,
+        timeout: 30_000,
+      });
+      const elapsed = Date.now() - started;
+      expect(result.exitCode).toBe(0);
+      expect(elapsed).toBeLessThan(budgetMs + 500);
+      const context = (
+        JSON.parse(result.stdout) as { hookSpecificOutput: { additionalContext: string } }
+      ).hookSpecificOutput.additionalContext;
+      expect(context).toContain('complete="false"');
+      expect(context).toContain(`did not finish within ${budgetMs} ms`);
+    } finally {
+      await repo.cleanup();
+    }
+  }, 60_000);
 });

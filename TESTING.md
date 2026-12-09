@@ -163,7 +163,9 @@ Run in-process against a server started on an ephemeral loopback port, with synt
 
 ### 4.9 Frontend tests
 
-Vitest with jsdom and Testing Library (`web/src/**/*.test.tsx`). Fixtures live in `web/src/test/fixtures.ts`. They are clearly synthetic, and only test files import them; the app bundle never includes them.
+Vitest with jsdom and Testing Library (`web/src/**/*.test.tsx`). The fixture `web/src/test-fixtures.json` is real `--json` output of the shipped CLI for a one-commit repository, with paths replaced by `/repo/demo`. Only test files import it; the app bundle never includes it, and `web/src/styles.css` excludes test files from Tailwind's class scan so they cannot change the shipped CSS.
+
+jsdom has no layout engine, so the 375 px check (AC-056) inspects markup: no element asks for more than 375 px, and every table sits inside its own `overflow-x` container. A real-browser check is a release task.
 
 | Test | Expectation |
 |---|---|
@@ -293,7 +295,9 @@ The large repository is run nightly rather than on every pull request.
 ## 10. Coverage and Acceptance
 
 - Line coverage ≥ 85 % for `src/git`, `src/analyzers`, `src/core`, `src/session` (NFR-009); ≥ 70 % overall. Coverage is a floor, not a goal.
-- A script lists every `AC-xxx` in [PRD.md §17](PRD.md#17-acceptance-criteria) and fails CI if any MVP criterion has no test referencing it (MVP-should criteria are reported, not enforced).
+- `tests/unit/project-rules.test.ts` lists every `AC-xxx` in [PRD.md §17](PRD.md#17-acceptance-criteria) and fails if one is referenced by no test in `tests/` or `web/src/` and is not in `tests/acceptance-pending.json`, or if a pending one is already tested. The pending list must be empty for a release.
+- The same file checks the runtime dependency list (AC-039), that the lint boundary rule fires for every core directory (AC-040), and that the coverage thresholds are configured and run in CI (AC-037).
+- Coverage thresholds live in `vitest.config.ts` and CI runs `npm run test:coverage`. CLI tests run the shipped bundle in a subprocess, which coverage does not instrument, so the gated modules also need in-process tests.
 - Release requires the full matrix green ([PRD.md §21](PRD.md#21-release-criteria-v010)).
 
 ## 11. CI Pipeline

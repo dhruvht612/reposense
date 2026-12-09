@@ -3877,7 +3877,7 @@ function formatClaude(report, options = {}) {
 	if ("findings" in report && report.findings) {
 		const seen = /* @__PURE__ */ new Set();
 		for (const f of report.findings) {
-			const cmd = f.suggestion?.command;
+			const cmd = f.suggestion?.kind === "inspect" ? f.suggestion.command : void 0;
 			if (cmd && !seen.has(cmd)) {
 				seen.add(cmd);
 				suggested.push(`- ${s(cmd, 160)}`);
@@ -11625,7 +11625,7 @@ function assertAllowed(args) {
 	const [sub, ...rest] = args;
 	const rule = sub === void 0 ? void 0 : ALLOWLIST[sub];
 	const forbid = (why) => {
-		throw new RepoSenseError("E_GIT_FORBIDDEN", `forbidden git invocation (${why}): git ${args.join(" ")}`);
+		throw new RepoSenseError("E_GIT_FORBIDDEN", `forbidden git invocation (${why}): git ${args.join(" ")}`, { hint: "this is a RepoSense bug; please report it" });
 	};
 	if (!rule) return forbid("subcommand not allowlisted");
 	const flags = [];
@@ -11967,7 +11967,7 @@ var init_runner = __esmMin((() => {
 					windowsHide: true
 				});
 				if (result.timedOut) throw new RepoSenseError("E_GIT_TIMEOUT", `git ${args[0] ?? ""} timed out after ${this.timeoutMs} ms`, { hint: "increase --timeout or reduce the scope (e.g. --max-branches, --no-untracked)" });
-				if (result.exitCode === void 0) throw new RepoSenseError("E_GIT_FAILED", `git ${args[0] ?? ""} could not be started: ${result.shortMessage}`);
+				if (result.exitCode === void 0) throw new RepoSenseError("E_GIT_FAILED", `git ${args[0] ?? ""} could not be started: ${result.shortMessage}`, { hint: "check that Git runs from this shell" });
 				return {
 					stdout: Buffer.from(result.stdout),
 					stderr: Buffer.from(result.stderr).toString("utf8"),
@@ -11980,7 +11980,7 @@ var init_runner = __esmMin((() => {
 		/** Runs and returns UTF-8 stdout; throws E_GIT_FAILED on a non-zero exit code. */
 		async text(cwd, args) {
 			const result = await this.run(cwd, args);
-			if (result.exitCode !== 0) throw new RepoSenseError("E_GIT_FAILED", `git ${args[0] ?? ""} failed (exit ${result.exitCode}): ${firstLine(result.stderr)}`);
+			if (result.exitCode !== 0) throw new RepoSenseError("E_GIT_FAILED", `git ${args[0] ?? ""} failed (exit ${result.exitCode}): ${firstLine(result.stderr)}`, { hint: "rerun with --debug for details" });
 			return result.stdout.toString("utf8");
 		}
 	};
@@ -12614,12 +12614,12 @@ async function commitDetail(repo, oid) {
 		"cat-file",
 		"-e",
 		`${oid}^{commit}`
-	])).exitCode !== 0) throw new RepoSenseError("E_REF_NOT_FOUND", `unknown commit: ${oid}`);
+	])).exitCode !== 0) throw new RepoSenseError("E_REF_NOT_FOUND", `unknown commit: ${oid}`, { hint: "pass a full commit ID from `reposense history`" });
 	const [raw] = await readLog(repo, {
 		revisions: [oid],
 		maxCount: 1
 	});
-	if (!raw) throw new RepoSenseError("E_REF_NOT_FOUND", `unknown commit: ${oid}`);
+	if (!raw) throw new RepoSenseError("E_REF_NOT_FOUND", `unknown commit: ${oid}`, { hint: "pass a full commit ID from `reposense history`" });
 	let files;
 	if (raw.parents.length > 0) files = await diffFiles(repo, `${oid}^1`, oid, false);
 	else {
@@ -17381,7 +17381,7 @@ function _lazyMethod(proto, key, make) {
 		}
 	});
 }
-var _installedErrorProtos, initializer, ZodRealError;
+var _installedErrorProtos, initializer, ZodError, ZodRealError;
 var init_errors = __esmMin((() => {
 	init_core();
 	init_util();
@@ -17410,6 +17410,7 @@ var init_errors = __esmMin((() => {
 			}
 		});
 	};
+	ZodError = /*@__PURE__*/ $constructor("ZodError", initializer);
 	ZodRealError = /*@__PURE__*/ $constructor("ZodError", initializer, void 0, { Parent: Error });
 }));
 // node_modules/zod/v4/classic/parse.js
@@ -18443,7 +18444,7 @@ var config_exports = /* @__PURE__ */ __exportAll({
 function resolveHome(env = process.env) {
 	const override = env.REPOSENSE_HOME;
 	if (override) {
-		if (!path.isAbsolute(override)) throw new RepoSenseError("E_CONFIG_INVALID", `REPOSENSE_HOME must be an absolute path: ${override}`);
+		if (!path.isAbsolute(override)) throw new RepoSenseError("E_CONFIG_INVALID", `REPOSENSE_HOME must be an absolute path: ${override}`, { hint: "set REPOSENSE_HOME to an absolute path or unset it" });
 		return override;
 	}
 	if (process.platform === "win32") return path.join(env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "reposense");
@@ -18467,19 +18468,22 @@ async function readJsonFile(file, schema, options) {
 	}
 	if (options.rejectSymlink && info.isSymbolicLink()) throw new RepoSenseError("E_CONFIG_INVALID", `config file is a symbolic link and was not read: ${file}`, { hint: "replace the symlink with a regular file" });
 	if (!info.isFile() && !info.isSymbolicLink()) return null;
-	if (info.size > MAX_CONFIG_BYTES) throw new RepoSenseError("E_CONFIG_INVALID", `config file is larger than 256 KiB: ${file}`);
+	if (info.size > MAX_CONFIG_BYTES) throw new RepoSenseError("E_CONFIG_INVALID", `config file is larger than 256 KiB: ${file}`, { hint: "fix or remove the file; the keys are listed in docs/CLI_REFERENCE.md" });
 	let parsed;
 	try {
 		parsed = JSON.parse(await readFile(file, "utf8"));
 	} catch (error) {
-		throw new RepoSenseError("E_CONFIG_INVALID", `config file is not valid JSON: ${file}`, { cause: error });
+		throw new RepoSenseError("E_CONFIG_INVALID", `config file is not valid JSON: ${file}`, {
+			cause: error,
+			hint: "fix the JSON syntax or remove the file"
+		});
 	}
 	const result = schema.safeParse(parsed);
 	if (!result.success) {
 		const issue = result.error.issues[0];
 		const where = issue?.path.join(".") ?? "";
 		const what = issue?.code === "unrecognized_keys" ? `unknown key "${issue.keys.join("\", \"")}"` : issue?.message ?? "invalid";
-		throw new RepoSenseError("E_CONFIG_INVALID", `invalid config ${file}${where ? ` at "${where}"` : ""}: ${what}`);
+		throw new RepoSenseError("E_CONFIG_INVALID", `invalid config ${file}${where ? ` at "${where}"` : ""}: ${what}`, { hint: "fix or remove the file; the keys are listed in docs/CLI_REFERENCE.md" });
 	}
 	return result.data;
 }
@@ -18500,7 +18504,7 @@ async function loadUserConfig(sources) {
 	let config = deepMerge(DEFAULTS, await readJsonFile(path.join(sources.home, "config.json"), UserConfigSchema, { rejectSymlink: false }));
 	if (sources.configPath) {
 		const extra = await readJsonFile(path.resolve(sources.configPath), UserConfigSchema, { rejectSymlink: false });
-		if (!extra) throw new RepoSenseError("E_CONFIG_INVALID", `config file not found: ${sources.configPath}`);
+		if (!extra) throw new RepoSenseError("E_CONFIG_INVALID", `config file not found: ${sources.configPath}`, { hint: "check the --config path" });
 		config = deepMerge(config, extra);
 	}
 	return config;
@@ -18912,7 +18916,7 @@ function resolveSession(db, input) {
 	const now = input.now ?? nowIso();
 	const externalId = input.externalId?.trim() || null;
 	if (externalId) {
-		if (externalId.length > 200 || /[\x00-\x1f\x7f]/.test(externalId)) throw new RepoSenseError("E_INVALID_INPUT", "session id contains invalid characters");
+		if (externalId.length > 200 || /[\x00-\x1f\x7f]/.test(externalId)) throw new RepoSenseError("E_INVALID_INPUT", "session id contains invalid characters", { hint: "use at most 200 characters and no control characters" });
 		const existing = one(db, "SELECT * FROM sessions WHERE worktree_id = ? AND external_id = ?", input.worktreeId, externalId);
 		if (existing) {
 			db.prepare("UPDATE sessions SET last_activity_at = ?, source = ? WHERE id = ?").run(now, input.source, existing.id);
@@ -20474,6 +20478,14 @@ function sendError(res, error) {
 		} });
 		return;
 	}
+	if (error instanceof ZodError) {
+		const issue = error.issues[0];
+		sendJson(res, 400, { error: {
+			code: "E_INVALID_INPUT",
+			message: issue?.code === "unrecognized_keys" ? `unknown parameter "${issue.keys.join("\", \"")}"` : `${issue?.path.join(".") || "input"}: ${issue?.message ?? "invalid"}`
+		} });
+		return;
+	}
 	sendJson(res, 500, { error: {
 		code: "E_INTERNAL",
 		message: error instanceof Error ? error.message : String(error)
@@ -20516,12 +20528,12 @@ function getQuery(url) {
 	for (const [k, v] of url.searchParams.entries()) out[k] = v;
 	return out;
 }
-var repoQuery = object({ repo: string().min(1).max(128) });
+var repoQuery = object({ repo: string().min(1).max(128) }).strict();
 var compareQuery = object({
 	repo: string().min(1).max(128),
 	base: RefInputSchema,
 	head: RefInputSchema.optional()
-});
+}).strict();
 var commitsQuery = object({
 	repo: string().min(1).max(128),
 	ref: RefInputSchema.optional(),
@@ -20533,7 +20545,7 @@ var commitsQuery = object({
 	]).optional(),
 	since: string().optional(),
 	limit: string().optional()
-});
+}).strict();
 var scanBodySchema = object({
 	staleDays: intInRange(1, 3650).optional(),
 	maxBranches: intInRange(1, 1e3).optional(),
@@ -20618,7 +20630,8 @@ async function maybeRecordScan(entry, report, env) {
 			config,
 			home: entry.ctx.home,
 			trigger: "dashboard-scan",
-			sessionSource: "dashboard"
+			sessionSource: "dashboard",
+			externalSessionId: entry.sessionKey
 		});
 		return {
 			...report,
@@ -20692,7 +20705,8 @@ async function startDashboard(options) {
 			lastScan: null,
 			lastScanAt: 0,
 			scanning: null,
-			lastScanStartedAt: 0
+			lastScanStartedAt: 0,
+			sessionKey: `dashboard-${opaqueId(token)}`
 		});
 	}
 	const staticRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../web");
@@ -20980,10 +20994,8 @@ async function readSessions(entry, home) {
 				const current = getScanSnapshot(db.db, scans[i].id);
 				const baseline = i + 1 < scans.length ? getScanSnapshot(db.db, scans[i + 1].id) : null;
 				if (current) {
-					const currentRefs = current.refs.map((r) => ({
-						refName: r.refName,
-						oid: r.oid
-					}));
+					const currentRefs = current.refs;
+					const ancestry = baseline ? await gatherAncestry(entry.ctx.repo, baseline, currentRefs, current.scan.defaultComparisonOid) : void 0;
 					const session = computeSessionSection({
 						baseline,
 						current: {
@@ -21036,6 +21048,7 @@ async function readSessions(entry, home) {
 							}
 						},
 						currentRefs,
+						...ancestry ? { ancestry } : {},
 						pathsAvailable: false,
 						currentDefaultComparisonOid: current.scan.defaultComparisonOid
 					});
@@ -21203,7 +21216,7 @@ var install_exports = /* @__PURE__ */ __exportAll({
 });
 function resolveTargets(scope, options) {
 	const base = scope === "user" ? options.userHome ?? os.homedir() : options.projectRoot;
-	if (!base) throw new RepoSenseError("E_INSTALL_FAILED", "project scope requires a repository root");
+	if (!base) throw new RepoSenseError("E_INSTALL_FAILED", "project scope requires a repository root", { hint: "run inside a Git repository or use --scope user" });
 	const claudeDir = path.join(base, ".claude");
 	const suffix = scope === "user" ? "user" : `project-${createHash("sha256").update(path.resolve(base)).digest("hex").slice(0, 12)}`;
 	return {
@@ -21258,7 +21271,10 @@ async function readText(file) {
 		return await readFile(file, "utf8");
 	} catch (error) {
 		if (error.code === "ENOENT") return null;
-		throw new RepoSenseError("E_INSTALL_FAILED", `cannot read ${file}: ${error.message}`, { cause: error });
+		throw new RepoSenseError("E_INSTALL_FAILED", `cannot read ${file}: ${error.message}`, {
+			cause: error,
+			hint: "check the file permissions"
+		});
 	}
 }
 function parseSettings(text, file) {
@@ -21320,7 +21336,7 @@ async function planInstall(options) {
 		try {
 			merged = mergeInstall(original, options.command);
 		} catch (error) {
-			throw new RepoSenseError("E_INSTALL_FAILED", `${targets.settingsPath}: ${error.message}; nothing was changed`);
+			throw new RepoSenseError("E_INSTALL_FAILED", `${targets.settingsPath}: ${error.message}; nothing was changed`, { hint: "check the file permissions and rerun" });
 		}
 		if (!previous) {
 			createdHooks = merged.createdHooks;
@@ -21416,7 +21432,7 @@ async function planInstall(options) {
 			for (const write of writes) await write();
 			if (!noop || !previous) await writeAtomic(targets.manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 			if (options.hook) {
-				if (mergeInstall(parseSettings(await readText(targets.settingsPath), targets.settingsPath), options.command).changed) throw new RepoSenseError("E_INSTALL_FAILED", `verification failed: hook entry not found in ${targets.settingsPath}`);
+				if (mergeInstall(parseSettings(await readText(targets.settingsPath), targets.settingsPath), options.command).changed) throw new RepoSenseError("E_INSTALL_FAILED", `verification failed: hook entry not found in ${targets.settingsPath}`, { hint: "run `reposense install --dry-run` and check the settings file" });
 			}
 		}
 	};
@@ -21790,8 +21806,10 @@ function handleError(error, format, _logger, debug) {
 	if (error instanceof CommanderError) {
 		if (error.exitCode === 0) process$2.exit(0);
 		const message = error.message.replace(/^error: /, "");
-		if (format === "json") process$2.stdout.write(fatalJson("E_USAGE", message));
-		else process$2.stderr.write(`reposense: error: ${message}\n`);
+		const code = error.code === "commander.invalidArgument" ? "E_INVALID_INPUT" : "E_USAGE";
+		const hint = "run `reposense <command> --help` for usage";
+		if (format === "json") process$2.stdout.write(fatalJson(code, message, hint));
+		else process$2.stderr.write(`reposense: error: ${message}\n  hint: ${hint}\n`);
 		process$2.exit(2);
 	}
 	if (error instanceof RepoSenseError) {
@@ -21942,7 +21960,7 @@ function createProgram() {
 		await runAction(this, async () => {
 			const format = resolveFormat(getGlobals(this));
 			const local = this.opts();
-			if (local.ref && local.all) throw new RepoSenseError("E_USAGE", "--ref and --all are mutually exclusive");
+			if (local.ref && local.all) throw new RepoSenseError("E_USAGE", "--ref and --all are mutually exclusive", { hint: "pass only one of --ref and --all" });
 			const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
 				return {
 					report: await getHistory(ctx, {
@@ -21963,7 +21981,7 @@ function createProgram() {
 		await runAction(this, async () => {
 			const format = resolveFormat(getGlobals(this));
 			const local = this.opts();
-			if (local.session && local.scan) throw new RepoSenseError("E_USAGE", "--session and --scan are mutually exclusive");
+			if (local.session && local.scan) throw new RepoSenseError("E_USAGE", "--session and --scan are mutually exclusive", { hint: "pass only one of --session and --scan" });
 			const { report, claudeMaxChars } = await withRepo(this, async (ctx) => {
 				if (local.maxBranches !== void 0) ctx.config.branches.maxBranches = local.maxBranches;
 				const base = await scanRepository(ctx);
@@ -22086,7 +22104,10 @@ function createProgram() {
 				await plan.apply();
 			} catch (error) {
 				if (error instanceof RepoSenseError) throw error;
-				throw new RepoSenseError("E_INSTALL_FAILED", `${mode} failed: ${error.message}`, { cause: error });
+				throw new RepoSenseError("E_INSTALL_FAILED", `${mode} failed: ${error.message}`, {
+					cause: error,
+					hint: "rerun with --dry-run to see the plan"
+				});
 			}
 			process$2.stdout.write(mode === "install" ? "Installed. New Claude Code sessions will receive RepoSense context.\n" : "Uninstalled.\n");
 		});

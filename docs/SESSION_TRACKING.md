@@ -26,6 +26,7 @@ Session tracking lets RepoSense answer "what changed since I (or my agent) last 
 | Claude Code | One Claude Code session (`session_id` from hook input), per worktree. | `claude` |
 | Environment | Any process with `REPOSENSE_SESSION_ID` set; all commands sharing the value belong to one session. Used by the Claude hook to link later CLI calls (e.g. from `/reposense`) to the Claude session, and available to other tools and scripts. | `env` (or `claude` when set by the hook — see §3) |
 | Plain CLI | Each recorded `reposense scan` without a session ID starts and ends its own one-scan session. | `cli` |
+| Dashboard | Every recorded scan of one `reposense dashboard` server run (FR-077). The run is identified by an external id derived from its one-time token. | `dashboard` |
 
 Consequence for plain CLI users: "since last session" means "since the last recorded scan in this worktree". This is simple and predictable; users who want longer sessions can set `REPOSENSE_SESSION_ID`.
 
@@ -129,7 +130,7 @@ Ref comparison is bounded: at most `maxBranches` local refs plus their remote co
 Retention runs after each recorded scan ([DATA_MODEL.md §8](../DATA_MODEL.md#8-retention-policy)):
 
 - Keep scans for 90 days and at most 200 per worktree (configurable).
-- Never delete the baseline in use, or the latest scan of a recently active *resumable* session (one with an external id: a Claude session or `REPOSENSE_SESSION_ID`). Plain CLI scans are one-scan sessions and count toward the cap like any other scan.
+- Never delete the baseline in use, or the latest scan of a recently active session with an external id (a Claude session, `REPOSENSE_SESSION_ID`, or a dashboard run). Plain CLI scans are one-scan sessions and count toward the cap like any other scan.
 - Remove empty sessions, stale worktrees and orphan repositories.
 - Users can delete everything by removing the RepoSense home directory, or disable recording with `scan.record: false` / `REPOSENSE_NO_RECORD=1`.
 

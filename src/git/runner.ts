@@ -105,7 +105,7 @@ export function assertAllowed(args: readonly string[]): void {
   const [sub, ...rest] = args;
   const rule = sub === undefined ? undefined : ALLOWLIST[sub];
   const forbid = (why: string): never => {
-    throw new RepoSenseError('E_GIT_FORBIDDEN', `forbidden git invocation (${why}): git ${args.join(' ')}`);
+    throw new RepoSenseError('E_GIT_FORBIDDEN', `forbidden git invocation (${why}): git ${args.join(' ')}`, { hint: 'this is a RepoSense bug; please report it' });
   };
   if (!rule) return forbid('subcommand not allowlisted');
   const flags: string[] = [];
@@ -303,7 +303,7 @@ export class GitRunner {
         });
       }
       if (result.exitCode === undefined) {
-        throw new RepoSenseError('E_GIT_FAILED', `git ${args[0] ?? ''} could not be started: ${result.shortMessage}`);
+        throw new RepoSenseError('E_GIT_FAILED', `git ${args[0] ?? ''} could not be started: ${result.shortMessage}`, { hint: 'check that Git runs from this shell' });
       }
       return {
         stdout: Buffer.from(result.stdout),
@@ -319,7 +319,7 @@ export class GitRunner {
   async text(cwd: string, args: readonly string[]): Promise<string> {
     const result = await this.run(cwd, args);
     if (result.exitCode !== 0) {
-      throw new RepoSenseError('E_GIT_FAILED', `git ${args[0] ?? ''} failed (exit ${result.exitCode}): ${firstLine(result.stderr)}`);
+      throw new RepoSenseError('E_GIT_FAILED', `git ${args[0] ?? ''} failed (exit ${result.exitCode}): ${firstLine(result.stderr)}`, { hint: 'rerun with --debug for details' });
     }
     return result.stdout.toString('utf8');
   }

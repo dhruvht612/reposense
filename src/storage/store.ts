@@ -223,7 +223,7 @@ export function resolveSession(
   if (externalId) {
     // Session ID is stored as opaque string (max 200 chars, control chars rejected).
     if (externalId.length > 200 || /[\x00-\x1f\x7f]/.test(externalId)) {
-      throw new RepoSenseError('E_INVALID_INPUT', 'session id contains invalid characters');
+      throw new RepoSenseError('E_INVALID_INPUT', 'session id contains invalid characters', { hint: 'use at most 200 characters and no control characters' });
     }
     const existing = one<DbSession>(db, 'SELECT * FROM sessions WHERE worktree_id = ? AND external_id = ?', input.worktreeId, externalId);
     if (existing) {

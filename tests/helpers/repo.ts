@@ -170,7 +170,8 @@ export async function createRepo(options: CreateRepoOptions = {}): Promise<Synth
   const defaultBranch = options.defaultBranch ?? 'main';
   const baseDir = await mkdtemp(path.join(os.tmpdir(), 'reposense-test-'));
   const root = path.join(baseDir, options.name ?? 'repo');
-  const configPath = path.join(baseDir, 'gitconfig');
+  // Git < 2.32 ignores GIT_CONFIG_GLOBAL and reads $HOME/.gitconfig; use the same file for both.
+  const configPath = path.join(baseDir, 'home', '.gitconfig');
 
   await mkdir(root, { recursive: true });
   await mkdir(path.join(baseDir, 'home'), { recursive: true });

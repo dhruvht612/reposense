@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Normative for the MVP. Implemented, including ancestry-based classification (§6), newly-merged detection and retention (§8). Not yet implemented: the `HISTORY_REWRITTEN` finding for rewritten refs, and per-ref commit lists for advanced refs. |
+| Status | Normative for the MVP. Implemented, including ancestry-based classification (§6), newly-merged detection and retention (§8). Rewritten refs raise the `HISTORY_REWRITTEN` finding in `since-last-session`. Not yet implemented: per-ref commit lists for advanced refs. |
 | Last updated | 2026-12-07 |
 | Related | [PRD.md §10.4](../PRD.md#104-session-awareness) · [DATA_MODEL.md](../DATA_MODEL.md) · [ARCHITECTURE.md §8.1](../ARCHITECTURE.md#81-session-comparison-workflow) · [CLAUDE_INTEGRATION.md](CLAUDE_INTEGRATION.md) |
 

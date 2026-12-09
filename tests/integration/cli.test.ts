@@ -313,6 +313,34 @@ describe('session recording (AC-017, AC-019)', () => {
       await rm(h, { recursive: true, force: true });
     }
   }, 60_000);
+
+  it('FR-032: since-last-session warns HISTORY_REWRITTEN for a branch force-rewritten after the baseline', async () => {
+    const r2 = await createRepo({ name: 'reposense-cli-rewrite' });
+    const h = await mkdtemp(path.join(os.tmpdir(), 'reposense-cli-rewrite-'));
+    const cli = (args: string[]) =>
+      execa(process.execPath, [BUNDLE, ...args], { cwd: r2.root, env: { ...r2.env, REPOSENSE_HOME: h }, extendEnv: false, reject: false, timeout: 60_000 });
+    try {
+      const m0 = await r2.commit('M0', { 'README.md': '# r\n' });
+      await r2.checkoutNew('x');
+      await r2.commit('X1', { 'x.txt': '1\n' });
+      await r2.checkout('main');
+      expect((await cli(['scan', '--json'])).exitCode).toBe(0);
+      await r2.git('branch', '-f', 'x', m0);
+      await r2.checkout('x');
+      await r2.commit('X1 again', { 'x.txt': '2\n' });
+      await r2.checkout('main');
+
+      const r = await cli(['since-last-session', '--json']);
+      expect(r.exitCode).toBe(0);
+      const report = ReportSchema.parse(json(r.stdout));
+      expect(report.command === 'since-last-session' ? report.findings.filter((f) => f.code === 'HISTORY_REWRITTEN') : []).toEqual([
+        expect.objectContaining({ severity: 'warning', subject: { type: 'branch', name: 'x' } }),
+      ]);
+    } finally {
+      await r2.cleanup();
+      await rm(h, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe('no network access (AC-034, NFR-006, SEC-009)', () => {

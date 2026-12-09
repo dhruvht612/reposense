@@ -1,7 +1,6 @@
 {
-  "$comment": "Acceptance criteria (PRD §17) with no test yet. tests/unit/project-rules.test.ts fails if an AC is missing from both the tests and this list, or is listed here but already tested. Empty this list before a release.",
+  "$comment": "Acceptance criteria (PRD §17) with no test yet. tests/unit/project-rules.test.ts fails if an AC is missing from both the tests and this list, or is listed here but already tested. Only MVP-should criteria may remain at a release, each with a CHANGELOG note (PRD release criteria).",
   "pending": {
-    "AC-016": "FILE_OVERLAP finding (FR-025, MVP-should) is not implemented.",
-    "AC-033": "Performance benchmarks (NFR-001, NFR-002): release step 3."
+    "AC-016": "FILE_OVERLAP finding (FR-025, MVP-should) is not implemented; deferred past v0.1.0."
   }
 }

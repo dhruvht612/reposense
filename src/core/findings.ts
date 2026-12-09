@@ -54,6 +54,17 @@ export interface FindingInput {
   scanErrors?: ScanError[];
 }
 
+/** FR-032, DATA_MODEL.md §7: one warning per ref whose baseline tip is no longer in its history. */
+export function rewrittenFindings(rewritten: ReadonlyArray<{ ref: string; from: string; to: string }>): Finding[] {
+  return rewritten.map(({ ref, from, to }) => ({
+    code: 'HISTORY_REWRITTEN' as const,
+    severity: 'warning' as const,
+    subject: { type: 'branch' as const, name: shortRef(ref) },
+    message: `${shortRef(ref)} was rewritten since the last session; its previous tip is no longer in its history.`,
+    data: { ref, from, to },
+  }));
+}
+
 export function deriveFindings(input: FindingInput): Finding[] {
   const out: Finding[] = [];
   const repo = { type: 'repository' as const, name: input.repositoryName };

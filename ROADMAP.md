@@ -30,7 +30,7 @@ As of 2026-12-07, `main` @ `83c7987` (PRs #1–#3). There are 132 tests, and CI 
 | 0 — Documentation | ✅ Complete | All Phase 0 documents; ADR-0006 (dashboard) added later | — |
 | 1 — Git core | 🟡 Mostly done | Runner with allowlist, hardening and timeouts; parsers; repository, working-tree, branch and history analyzers; default-branch detection; findings; config; synthetic-repo builder and read-only fingerprint guard | File-overlap analyzer (FR-025, AC-016). Scenarios S-18–S-23 beyond what the AC tests already cover. OQ-02, OQ-03, OQ-05 and OQ-12 are not reviewed. (Analyzer AC tests AC-001–AC-015 and the 85 % coverage gate are done.) |
 | 2 — CLI and formats | 🟡 Mostly done | `scan`, `status`, `branches`, `compare` and `history`; terminal, JSON, Markdown and Claude formats; exit codes; stderr logger | Published JSON Schema (FR-041). Terminal color (FR-040). A real Markdown linter for AC-023 (a structural check runs now). (CLI, formatter and contract tests AC-021–AC-025, AC-031, AC-036, AC-038, AC-041–AC-044 are done.) |
-| 3 — Sessions | 🟡 Mostly done | SQLite storage (`node:sqlite`) and migrations; session identity (CLI, env, Claude); baseline selection; scan recording (`--no-record`); `since-last-session` (`--session`, `--scan`, `--record`); ancestry classification (advanced, rewritten, deleted-merged, missing commits), newly merged and default-branch progress (FR-032–FR-034); retention (FR-035); S-17 (AC-018), AC-019 unreachable-baseline and AC-020 tests | `HISTORY_REWRITTEN` finding. (AC-017–AC-020 tests are done.) |
+| 3 — Sessions | ✅ Done | SQLite storage (`node:sqlite`) and migrations; session identity (CLI, env, Claude); baseline selection; scan recording (`--no-record`); `since-last-session` (`--session`, `--scan`, `--record`); ancestry classification (advanced, rewritten, deleted-merged, missing commits), newly merged and default-branch progress (FR-032–FR-034); retention (FR-035); S-17 (AC-018), AC-019 unreachable-baseline and AC-020 tests | — (`HISTORY_REWRITTEN` finding and AC-017–AC-020 tests are done.) |
 | 4 — Claude Code | 🟡 Mostly done | `hook claude-session-start` (budget, sources, recording, `CLAUDE_ENV_FILE`); `/reposense` skill; `install claude` / `uninstall claude`; Claude Code plugin with marketplace and userConfig (ADR-0008, verified with `claude -p --plugin-dir` on Windows); AC-026, AC-028, AC-029, AC-030 tests. Verified in real Claude Code on Windows (V-01, V-02, V-03, V-05, V-07, V-10, V-12, V-13, V-14) | Real-installation checks on macOS and Linux (the slow-Git AC-027 test runs there in CI). `resume`, `compact` and user scope. The official-docs check and resolving the [VERIFY] markers. |
 | Dashboard (ADR-0006) | 🟡 MVP shipped | `reposense dashboard`: loopback server, token auth, read-only APIs, React UI | A real-browser 375 px layout check (the AC-056 component test checks markup only). (API and component tests AC-045–AC-056 are done.) |
 | 5 — Release | ⬜ Not started | — | All of Phase 5 below. |
@@ -117,7 +117,7 @@ As of 2026-12-07, `main` @ `83c7987` (PRs #1–#3). There are 132 tests, and CI 
 
 ## Phase 3 — Session Awareness
 
-**Status: Mostly done.** The `HISTORY_REWRITTEN` finding and the AC-017 test remain ([status snapshot](#status-snapshot)).
+**Status: Done** (2026-12-08).
 
 **Goal:** RepoSense remembers previous scans and explains what changed.
 
@@ -211,7 +211,7 @@ Ordered by current priority. Each requires PRD updates and, where noted, an ADR 
 Close the gaps before starting Phase 5, in this order:
 
 1. ~~**Quick fix:** remove the stray `reposense: error:` line after `--help` and `--version`.~~ Done 2026-12-07.
-2. ~~**Phase 3 correctness:** ancestry checks, newly merged, retention, S-17/AC-018–AC-020 tests.~~ Done 2026-12-07; the `HISTORY_REWRITTEN` finding and AC-017 remain.
+2. ~~**Phase 3 correctness:** ancestry checks, newly merged, retention, S-17/AC-018–AC-020 tests.~~ Done 2026-12-07; the `HISTORY_REWRITTEN` finding followed on 2026-12-08.
 3. **Phase 4:** repeat the real Claude Code checks on macOS and Linux.
-4. ~~**Test coverage:** acceptance tests for every PRD criterion, a traceability check, a coverage gate, Node 24 and Git 2.30 CI jobs.~~ Done 2026-12-07; AC-016 (FILE_OVERLAP, not implemented) and AC-033 (benchmarks) remain in `tests/acceptance-pending.json`.
+4. ~~**Test coverage:** acceptance tests for every PRD criterion, a traceability check, a coverage gate, Node 24 and Git 2.30 CI jobs.~~ Done 2026-12-07. AC-033 benchmarks followed on 2026-12-08 (all platforms within budget in CI). AC-016 (FILE_OVERLAP, MVP-should) is deferred past v0.1.0 and stays in `tests/acceptance-pending.json`.
 5. **Phase 5:** benchmarks (AC-033), packaging and an `npm pack` smoke test, a docs pass, and the v0.1.0 release.

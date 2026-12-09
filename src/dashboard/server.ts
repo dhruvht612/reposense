@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { analyzeWorkingTree } from '../analyzers/working-tree.js';
 import { diffFiles, totalsOf } from '../analyzers/history.js';
 import { resolveHome } from '../config/config.js';
-import { openRepository, scanRepository, getStatus, getBranches, compareRefs, getHistory, getCommit, type RepoContext } from '../core/use-cases.js';
+import { openRepository, scanRepository, getStatus, getBranches, compareRefs, getHistory, getCommit, TOOL_VERSION, type RepoContext } from '../core/use-cases.js';
 import { RepoSenseError } from '../schemas/errors.js';
 import { intInRange, RefInputSchema, WhenSchema } from '../schemas/input.js';
 import type { ScanReport } from '../schemas/report.js';
@@ -312,7 +312,7 @@ export async function startDashboard(options: DashboardOptions): Promise<Dashboa
         const q = getQuery(url);
 
         if (pathname === '/api/health' && method === 'GET') {
-          sendJson(res, 200, { status: 'ok', version: '0.1.0-dev' });
+          sendJson(res, 200, { status: 'ok', version: TOOL_VERSION });
           return;
         }
         if (pathname === '/api/repositories' && method === 'GET') {

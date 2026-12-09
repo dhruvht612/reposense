@@ -53,7 +53,7 @@ import { deriveFindings, rewrittenFindings, shortRef, sortFindings } from './fin
  * A constant rather than a read of package.json: the plugin bundle (ADR-0008) has no package.json
  * beside it. tests/integration/plugin.test.ts keeps it equal to package.json and the plugin manifest.
  */
-export const TOOL_VERSION = '0.1.0-dev';
+export const TOOL_VERSION = '0.1.0';
 
 export interface RepoContext {
   repo: RepoHandle;

@@ -20439,7 +20439,7 @@ var init_use_cases = __esmMin((() => {
 	init_input();
 	init_report();
 	init_findings();
-	TOOL_VERSION = "0.1.0-dev";
+	TOOL_VERSION = "0.1.0";
 	UNKNOWN_DEFAULT = {
 		name: null,
 		localRef: null,
@@ -20765,7 +20765,7 @@ async function startDashboard(options) {
 				if (pathname === "/api/health" && method === "GET") {
 					sendJson(res, 200, {
 						status: "ok",
-						version: "0.1.0-dev"
+						version: TOOL_VERSION
 					});
 					return;
 				}

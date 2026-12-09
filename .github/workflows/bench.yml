@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/../reposense-bench
-          key: bench-${{ runner.os }}-${{ env.REPOSENSE_BENCH }}-${{ hashFiles('tests/bench/generate.ts') }}
+          key: bench-${{ runner.os }}-${{ github.event_name == 'schedule' && 'large' || 'pr' }}-${{ hashFiles('tests/bench/generate.ts') }}
 
       - name: Benchmarks
         run: npm run bench

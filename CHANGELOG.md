@@ -21,6 +21,12 @@ No version of RepoSense has been released yet.
 - Hardened `hook claude-session-start`: a total time budget (`hook.budgetMs`, default 5000 ms) and a per-command Git timeout (`hook.commandTimeoutMs`, default 3000 ms); `startup`/`resume`/`clear`/`compact` handling; scans recorded against the Claude session (`clear` starts a new RepoSense session, `compact` records nothing); `REPOSENSE_NO_RECORD`; and `REPOSENSE_SESSION_ID` exported through `CLAUDE_ENV_FILE` when it is provided. It stays silent outside repositories and on invalid input. The Claude Code protocol details are still marked [VERIFY].
 - Claude Code plugin ([ADR-0008](docs/decisions/0008-claude-code-plugin-distribution.md)). Install it with `/plugin marketplace add dhruvht612/reposense` and `/plugin install reposense@reposense`. The plugin adds the SessionStart hook and the `/reposense:reposense` skill without npm or `settings.json` edits, and serves the dashboard from the plugin. `/plugin` offers `enabled`, `budget_ms` and `max_chars` options. The plugin is a single committed bundle (`plugin/dist/reposense.mjs`, built with `npm run build:plugin`). It declares no network hosts and passes `claude plugin validate --strict`. `reposense install claude` refuses to run from the plugin, so the hook can't be added twice.
 - The `/reposense` skill lists `reposense dashboard`, for use only when the user asks for it.
+- `since-last-session` raises a `HISTORY_REWRITTEN` warning for each ref rewritten since the baseline (force-push, rebase, reset).
+- Performance benchmarks (`npm run bench`, AC-033) on generated reference repositories, run in CI on Linux, macOS and Windows.
+
+### Deferred
+
+- The `FILE_OVERLAP` finding (FR-025, AC-016) is MVP-should and is not in v0.1.0.
 
 ### Fixed
 

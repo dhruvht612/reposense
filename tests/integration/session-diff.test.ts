@@ -79,6 +79,13 @@ describe('since-last-session (S-17)', () => {
     expect(s?.summary?.newlyMerged).toEqual(['refs/heads/e']);
   });
 
+  it('FR-032: a rewritten branch raises a HISTORY_REWRITTEN warning naming it', () => {
+    const rewritten = report.findings.filter((f) => f.code === 'HISTORY_REWRITTEN');
+    expect(rewritten).toEqual([
+      expect.objectContaining({ severity: 'warning', subject: { type: 'branch', name: 'd' } }),
+    ]);
+  });
+
   it('FR-033: a deleted branch already contained in main is marked merged, and main progress is counted', () => {
     expect(report.session?.refs?.deleted).toEqual([expect.objectContaining({ ref: 'refs/heads/c', merged: true })]);
     expect(report.session?.defaultBranchAdvancedBy).toBe(2);

@@ -20,6 +20,7 @@ import { FormatSchema, BranchSortSchema, WhenSchema, intInRange, RefInputSchema 
 import type { Format } from '../schemas/input.js';
 import type { UserConfig } from '../schemas/config.js';
 import { recordScan } from '../session/record.js';
+import { rewrittenFindings, sortFindings } from '../core/findings.js';
 import { startDashboard } from '../dashboard/index.js';
 
 interface GlobalOpts {
@@ -359,7 +360,7 @@ export function createProgram(): Command {
             command: 'since-last-session',
             ...(scanId ? { scanId } : {}),
             session,
-            findings: base.findings,
+            findings: sortFindings([...base.findings, ...rewrittenFindings(session.refs?.rewritten ?? [])]),
           };
           return { report: out, claudeMaxChars: ctx.config.claude.maxChars };
         });

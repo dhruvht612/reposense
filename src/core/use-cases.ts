@@ -47,7 +47,7 @@ import {
   type SessionReport,
   type StatusReport,
 } from '../schemas/report.js';
-import { deriveFindings, shortRef } from './findings.js';
+import { deriveFindings, rewrittenFindings, shortRef, sortFindings } from './findings.js';
 
 /**
  * A constant rather than a read of package.json: the plugin bundle (ADR-0008) has no package.json
@@ -467,6 +467,7 @@ export async function getSinceLastSession(
     command: 'since-last-session',
     ...(recorded.scanId ? { scanId: recorded.scanId } : {}),
     session: recorded.session,
+    findings: sortFindings([...report.findings, ...rewrittenFindings(recorded.session.refs?.rewritten ?? [])]),
   });
 }
 

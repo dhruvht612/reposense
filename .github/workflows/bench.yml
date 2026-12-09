@@ -1,0 +1,57 @@
+name: Benchmarks
+
+# Performance budgets (AC-033, TECHNICAL_SPEC.md §13, TESTING.md §9). Small and medium reference
+# repositories on every pull request; the large one nightly. Linux enforces the budgets; Windows
+# and macOS must stay within 2x (the factor is applied in tests/bench/performance.perf.ts).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    name: bench / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022, macos-latest]
+    env:
+      REPOSENSE_BENCH_DIR: ${{ github.workspace }}/../reposense-bench
+      REPOSENSE_BENCH: ${{ github.event_name == 'schedule' && 'small,medium,large' || 'small,medium' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The generator is deterministic, so its source hash keys the cached repositories.
+      - name: Cache reference repositories
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../reposense-bench
+          key: bench-${{ runner.os }}-${{ github.event_name == 'schedule' && 'large' || 'pr' }}-${{ hashFiles('tests/bench/generate.ts') }}
+
+      - name: Benchmarks
+        run: npm run bench
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-results-${{ matrix.os }}
+          path: bench-results.json
+          if-no-files-found: ignore

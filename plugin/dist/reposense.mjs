@@ -3033,6 +3033,23 @@ function agePhrase(hours) {
 	if (hours < 48) return `${Math.round(hours)} hour${Math.round(hours) === 1 ? "" : "s"} ago`;
 	return `${Math.round(hours / 24)} days ago`;
 }
+/** FR-032, DATA_MODEL.md §7: one warning per ref whose baseline tip is no longer in its history. */
+function rewrittenFindings(rewritten) {
+	return rewritten.map(({ ref, from, to }) => ({
+		code: "HISTORY_REWRITTEN",
+		severity: "warning",
+		subject: {
+			type: "branch",
+			name: shortRef(ref)
+		},
+		message: `${shortRef(ref)} was rewritten since the last session; its previous tip is no longer in its history.`,
+		data: {
+			ref,
+			from,
+			to
+		}
+	}));
+}
 function deriveFindings(input) {
 	const out = [];
 	const repo = {
@@ -21744,6 +21761,7 @@ init_errors$2();
 init_report();
 init_input();
 init_record();
+init_findings();
 function parseFormat(value) {
 	const parsed = FormatSchema.safeParse(value);
 	if (!parsed.success) throw new InvalidArgumentError(`invalid format '${value}': expected terminal|json|markdown|claude`);
@@ -22020,7 +22038,7 @@ function createProgram() {
 						command: "since-last-session",
 						...scanId ? { scanId } : {},
 						session,
-						findings: base.findings
+						findings: sortFindings([...base.findings, ...rewrittenFindings(session.refs?.rewritten ?? [])])
 					},
 					claudeMaxChars: ctx.config.claude.maxChars
 				};

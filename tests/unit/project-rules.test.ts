@@ -11,7 +11,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 async function testSources(dir: string): Promise<string> {
   const entries = await readdir(dir, { withFileTypes: true, recursive: true });
   const files = entries
-    .filter((e) => e.isFile() && /\.test\.tsx?$/.test(e.name))
+    .filter((e) => e.isFile() && /\.(test|perf)\.tsx?$/.test(e.name))
     .map((e) => path.join(e.parentPath, e.name));
   return (await Promise.all(files.map((f) => readFile(f, 'utf8')))).join('\n');
 }

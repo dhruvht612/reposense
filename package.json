@@ -1,6 +1,6 @@
 {
   "name": "reposense",
-  "version": "0.1.0-dev",
+  "version": "0.1.0",
   "description": "Local-first, read-only Git intelligence for developers and AI coding agents. Know your codebase before you change it.",
   "license": "MIT",
   "type": "module",
@@ -34,6 +34,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "bench": "vitest run --config vitest.perf.config.ts",
+    "prepack": "npm run build",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {

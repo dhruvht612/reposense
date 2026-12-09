@@ -1,6 +1,6 @@
 # Installation
 
-> **Status:** RepoSense can be installed **from source** today (§1), and the Claude Code integration works from that install (§4). No npm package is published yet, so §2, §3 and npm upgrades (§5) are **Planned** ([ROADMAP.md](../ROADMAP.md)).
+> **Status:** RepoSense v0.1.0 installs as a Claude Code plugin (§4.1), as a global CLI from the GitHub release (§3), or from source (§1). It is not on the npm registry yet, so §2 and the `npm install reposense` commands are **Planned** ([ROADMAP.md](../ROADMAP.md)).
 
 ## Requirements
 
@@ -30,7 +30,7 @@ To undo `npm link`: `npm unlink -g reposense`.
 
 Without `npm link`, run `node dist/cli/index.js <command>` instead of `reposense`. `reposense install claude` then writes the hook in absolute form (`"<node>" "<…/dist/cli/index.js>" hook claude-session-start`), so the hook works even though `reposense` is not on `PATH`. The `/reposense` skill does run the bare `reposense` command, though, so it needs `npm link`.
 
-## 2. npm Package — Planned
+## 2. npm Registry — Planned
 
 As a project dev dependency (e.g. for scripts or CI):
 
@@ -43,13 +43,17 @@ The package also exposes the core as a library (`import { scanRepository } from 
 
 The npm package name is unconfirmed; RepoSense may be published under a scope (e.g. `@<scope>/reposense`) with the same `reposense` command ([DECISIONS.md, OQ-13](../DECISIONS.md#open-technical-questions)).
 
-## 3. Global CLI — Planned
+## 3. Global CLI
+
+From the GitHub release (no npm registry needed):
 
 ```bash
-npm install -g reposense
+npm install -g https://github.com/dhruvht612/reposense/releases/download/v0.1.0/reposense-0.1.0.tgz
 reposense --version
 reposense scan
 ```
+
+Once RepoSense is on the npm registry (**Planned**), this becomes `npm install -g reposense`.
 
 Notes:
 
@@ -102,11 +106,9 @@ Privacy note: the hook's summary is added to your Claude Code conversation conte
 
 Verify: start a new Claude Code session in a Git repository; the session context should include a RepoSense summary. Then try `/reposense`.
 
-## 5. Upgrading — Planned
+## 5. Upgrading
 
-```bash
-npm install -g reposense@latest
-```
+Install the newer release's `.tgz` the same way as in §3. Plugin users update with `/plugin`. Once RepoSense is on the npm registry (**Planned**): `npm install -g reposense@latest`.
 
 The session database is migrated automatically on first use, with a backup of the previous version ([DATA_MODEL.md §9](../DATA_MODEL.md#9-migration-strategy)). Re-run `reposense install claude` after major upgrades to refresh the skill file.
 

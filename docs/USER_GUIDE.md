@@ -1,6 +1,6 @@
 # RepoSense User Guide
 
-> **Implementation status:** pre-release (v0.1.0-dev). Everything in this guide works when run from source, except where a section or line is labelled **Planned** or **Partial**. No npm package is published yet (§1). Current gaps: [ROADMAP.md § Status snapshot](../ROADMAP.md#status-snapshot).
+> **Implementation status:** v0.1.0. Everything in this guide works, except where a section or line is labelled **Planned** or **Partial**. RepoSense is not on the npm registry yet (§1). Current gaps: [ROADMAP.md § Status snapshot](../ROADMAP.md#status-snapshot).
 
 RepoSense tells you what state your Git repository is in before you change it: which branch you are on, what is uncommitted, which branches are behind or diverged from the default branch, what changed recently, and what changed since your last session. It only reads your repository; it never changes it.
 
@@ -15,11 +15,13 @@ npm ci && npm run build && npm link
 reposense --version
 ```
 
-From npm (**Planned**: not published yet):
+From the GitHub release:
 
 ```bash
-npm install -g reposense
+npm install -g https://github.com/dhruvht612/reposense/releases/download/v0.1.0/reposense-0.1.0.tgz
 ```
+
+From the npm registry (**Planned**): `npm install -g reposense`.
 
 Requirements: Node.js ≥ 22.13, Git ≥ 2.30. Full instructions and alternatives: [INSTALLATION.md](INSTALLATION.md).
 
@@ -152,7 +154,7 @@ reposense since-last-session
 
 Shows what changed since the last recorded scan of this worktree from a different session: new and deleted branches, branches whose tip changed, HEAD changes, working-tree changes and whether you fetched since.
 
-**Partial:** a branch whose tip changed is currently always reported as *rewritten*, because RepoSense does not yet check Git ancestry to tell a normal advance from a force-push. **Planned:** branches newly merged into the default branch.
+A branch whose tip changed is reported as *advanced* (with the number of new commits) or *rewritten* (force-push, rebase, reset), using Git ancestry. Each rewritten branch also raises a `HISTORY_REWRITTEN` warning. Branches newly merged into the default branch are listed.
 
 What counts as a session:
 

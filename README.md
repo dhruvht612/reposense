@@ -6,7 +6,7 @@ RepoSense is a local-first Git intelligence tool that analyzes your repository's
 
 Designed for developers working with AI coding agents, RepoSense provides repository context before you start coding, helping you understand what's changed, what's out of sync, and what needs attention.
 
-> **Project status: pre-release (v0.1.0-dev).** The Git core, all CLI commands, session tracking, the local web dashboard and the Claude Code integration (`install claude`, SessionStart hook, `/reposense` skill) are implemented. They run from source; no npm package is published yet. A few features listed below are still planned, and the Claude integration is verified on Windows only so far. Details: [ROADMAP.md § Status snapshot](ROADMAP.md#status-snapshot).
+> **Project status: v0.1.0.** The Git core, all CLI commands, session tracking, the local web dashboard and the Claude Code integration (plugin, SessionStart hook, `/reposense` skill) are implemented. Install it as a Claude Code plugin or as a CLI from the GitHub release; it is not on the npm registry yet. Features still missing are marked below. Details: [ROADMAP.md § Status snapshot](ROADMAP.md#status-snapshot).
 
 ---
 
@@ -44,8 +44,8 @@ Requirement IDs refer to [PRD.md](PRD.md). Everything is implemented unless mark
 - File-overlap warnings across branches and worktrees (FR-025) *(planned)*.
 
 ### Repository Awareness
-- Changes since the previous session: new, deleted and changed branches (FR-032) *(partial: changed branches are not yet split into advanced and rewritten)*.
-- Branches newly merged into the default branch (FR-033) *(planned)*.
+- Changes since the previous session: new, deleted, advanced and rewritten branches, with a warning for rewritten history (FR-032).
+- Branches newly merged into the default branch (FR-033).
 - Findings with severities and suggested read-only next steps (FR-044).
 - Honest remote freshness: every remote comparison states when you last fetched (UX-003).
 
@@ -204,19 +204,14 @@ reposense/
 
 ## Installation
 
-No npm package is published yet. Run it from source (requires Node.js ≥ 22.13 and Git ≥ 2.30):
+Requires Node.js ≥ 22.13 and Git ≥ 2.30. Claude Code users only need the plugin ([below](#claude-code-integration)). For the CLI, install the release package from GitHub:
 
 ```bash
-git clone https://github.com/dhruvht612/reposense.git
-cd reposense
-npm ci
-npm run build
-npm link              # makes the `reposense` command available
+npm install -g https://github.com/dhruvht612/reposense/releases/download/v0.1.0/reposense-0.1.0.tgz
 reposense scan
-reposense install claude --dry-run
 ```
 
-Once published, it will be `npm install -g reposense` (package name to be confirmed). Details: [docs/INSTALLATION.md](docs/INSTALLATION.md). Development setup: [CONTRIBUTING.md](CONTRIBUTING.md).
+RepoSense is not on the npm registry yet. Details, source installs and uninstalling: [docs/INSTALLATION.md](docs/INSTALLATION.md). Development setup: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
@@ -283,7 +278,7 @@ Details, protocol notes and items pending verification: [docs/CLAUDE_INTEGRATION
 - [x] Product architecture and MVP specification (Phase 0)
 - [ ] Git intelligence core (Phase 1)
 - [ ] CLI and output formats (Phase 2)
-- [ ] Session awareness (Phase 3)
+- [x] Session awareness (Phase 3)
 - [ ] Claude Code integration (Phase 4)
 - [ ] Quality and v0.1.0 release (Phase 5)
 - [ ] Future: GitHub, Codex, Cursor and VS Code integrations; multi-agent coordination; optional AI insights

@@ -4,9 +4,11 @@ All notable changes to RepoSense will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0.0, minor versions may contain breaking changes; they will be called out explicitly.
 
-No version of RepoSense has been released yet.
-
 ## [Unreleased]
+
+## [0.1.0] - 2026-12-08
+
+First release. Install it as a Claude Code plugin (`/plugin marketplace add dhruvht612/reposense`) or as a CLI from the release package (`npm install -g <release .tgz URL>`); it is not on the npm registry yet. See [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 ### Added
 
@@ -27,6 +29,8 @@ No version of RepoSense has been released yet.
 ### Deferred
 
 - The `FILE_OVERLAP` finding (FR-025, AC-016) is MVP-should and is not in v0.1.0.
+- Terminal color (FR-040) and a published JSON Schema file for the JSON output (FR-041) move to the next release. JSON output already carries `schemaVersion` and is validated against the internal schema.
+- The Claude Code plugin is verified in real sessions on Windows; macOS and Linux checks follow after the release.
 
 ### Fixed
 
@@ -35,6 +39,7 @@ No version of RepoSense has been released yet.
 - Every fatal error now prints a `hint:` line (UX-005). An invalid option or argument value (for example `--max-branches abc` or `compare a..b`) is reported as `E_INVALID_INPUT` instead of `E_USAGE`; the exit code stays 2.
 - Claude-format output listed user actions such as `git pull` and `git fetch` under "Suggested read-only checks". That section now lists only read-only checks (AC-025).
 - Dashboard: unknown query parameters are rejected with 400 (SEC-019); malformed queries and scan bodies return 400 instead of 500; every scan of one server run joins one `dashboard` session (FR-077); and the Sessions page classifies changed refs with Git ancestry, so an advanced branch is no longer shown as rewritten (FR-075).
+- The npm `bin` (`dist/cli/index.js`) now starts with a `#!/usr/bin/env node` line, so an npm-installed `reposense` runs on macOS and Linux. CI installs the packed tarball and runs it on every OS; `npm pack` rebuilds `dist` first (`prepack`).
 - `--help` and `--version` no longer print a stray `reposense: error:` line, and usage errors are reported once instead of twice.
 - The `/reposense` skill now pre-approves commands with the documented `allowed-tools: Bash(reposense *)`, replacing the undocumented `Bash(reposense:*)`. Re-running `reposense install claude` updates an unmodified installed skill.
 - Session comparison read stored scans with their raw SQLite column names (`started_at`, `ref_name`) instead of the camelCase fields the code expects. As a result, `since-last-session`, the hook's "since last session" section, and the dashboard's sessions page showed the baseline as "unknown" and reported every branch as both added and deleted. `--scan <id>` was also always rejected. Every storage read now maps columns to camelCase.
@@ -64,7 +69,8 @@ Template for future releases:
 ### Fixed
 ### Security
 
-[Unreleased]: https://github.com/<owner>/reposense/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/<owner>/reposense/releases/tag/v0.1.0
 -->
+
+[Unreleased]: https://github.com/dhruvht612/reposense/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/dhruvht612/reposense/releases/tag/v0.1.0
 

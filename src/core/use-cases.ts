@@ -158,17 +158,6 @@ export interface ScanOptions {
 }
 
 /** Current OID of the default comparison ref, used to compare default-branch progress. */
-async function comparisonOid(ctx: RepoContext, report: ScanReport): Promise<string | null> {
-  const ref = report.defaultBranch.comparisonRef;
-  if (!ref) return null;
-  try {
-    const res = await ctx.repo.git.run(ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`]);
-    return res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Full repository report (FR-001 - FR-025, TECHNICAL_SPEC.md §6.1). No session data. */
 export async function scanRepository(ctx: RepoContext, options: ScanOptions = {}): Promise<ScanReport> {
   const started = performance.now();
@@ -457,6 +446,7 @@ export async function getSinceLastSession(
   });
   const recorded = await recordScan({
     report,
+    repo: ctx.repo,
     config: ctx.config,
     home: ctx.home,
     trigger: 'cli-since-last-session',
@@ -464,7 +454,6 @@ export async function getSinceLastSession(
     persist: options.record ?? false,
     ...(options.scanId ? { baselineScanId: options.scanId } : {}),
     ...(options.sessionId ? { baselineSessionId: options.sessionId } : {}),
-    defaultComparisonOid: await comparisonOid(ctx, report),
   });
   if (recorded.session.status === 'unavailable') {
     throw new RepoSenseError(

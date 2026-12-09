@@ -115,3 +115,23 @@ export async function commitDetail(repo: RepoHandle, oid: string): Promise<{ com
   }
   return { commit: toCommit(raw), parents: raw.parents, files };
 }
+
+const OID = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+
+/**
+ * Whether `ancestor` is reachable from `descendant` (`git merge-base --is-ancestor`, exit 0 / 1).
+ * Returns null when either commit is missing, e.g. garbage-collected after a rewrite or recorded
+ * in another clone (SESSION_TRACKING.md §6-7, FR-034). Stored OIDs are validated first so a
+ * tampered database cannot smuggle an option into the Git call.
+ */
+export async function isAncestor(repo: RepoHandle, ancestor: string, descendant: string): Promise<boolean | null> {
+  if (!OID.test(ancestor) || !OID.test(descendant)) return null;
+  const res = await repo.git.run(repo.root, ['merge-base', '--is-ancestor', '--end-of-options', ancestor, descendant]);
+  return res.exitCode === 0 ? true : res.exitCode === 1 ? false : null;
+}
+
+/** Commit OID a ref points to, or null when it does not resolve to a commit. */
+export async function resolveCommit(repo: RepoHandle, ref: string): Promise<string | null> {
+  const res = await repo.git.run(repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`]);
+  return res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
+}

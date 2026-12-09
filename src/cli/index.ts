@@ -143,20 +143,14 @@ async function maybeRecord(report: ScanReport, ctx: Awaited<ReturnType<typeof op
   const disabled = explicitNoRecord || !ctx.config.scan.record || process.env.REPOSENSE_NO_RECORD === '1';
   if (disabled) return report;
   try {
-    let defaultComparisonOid: string | null = null;
-    const cmpRef = report.defaultBranch.comparisonRef;
-    if (cmpRef) {
-      const res = await ctx.repo.git.run(ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${cmpRef}^{commit}`]);
-      defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
-    }
     const recorded = await recordScan({
       report,
+      repo: ctx.repo,
       config: ctx.config,
       home: ctx.home,
       trigger,
       sessionSource: process.env.REPOSENSE_SESSION_ID ? 'env' : 'cli',
       externalSessionId: process.env.REPOSENSE_SESSION_ID ?? null,
-      defaultComparisonOid,
       onWarn: (m) => { process.stderr.write(`reposense: warn: ${m}\n`); },
     });
     return { ...report, ...(recorded.scanId ? { scanId: recorded.scanId } : {}), session: recorded.session };
@@ -334,20 +328,14 @@ export function createProgram(): Command {
           let session: SessionReport['session'];
           let scanId: string | undefined;
           try {
-            let defaultComparisonOid: string | null = null;
-            const cmpRef = base.defaultBranch.comparisonRef;
-            if (cmpRef) {
-              const res = await ctx.repo.git.run(ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${cmpRef}^{commit}`]);
-              defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
-            }
             const result = await recordScan({
               report: base,
+              repo: ctx.repo,
               config: ctx.config,
               home: ctx.home,
               trigger: 'cli-since-last-session',
               sessionSource: process.env.REPOSENSE_SESSION_ID ? 'env' : 'cli',
               externalSessionId: process.env.REPOSENSE_SESSION_ID ?? null,
-              defaultComparisonOid,
               persist: persisted,
               baselineScanId: local.scan ?? null,
               baselineSessionId: local.session ?? null,

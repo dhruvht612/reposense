@@ -1,11 +1,36 @@
 import type { ScanReport, SessionSection } from '../schemas/report.js';
 import type { Snapshot } from '../storage/store.js';
 
+/** A ref as both snapshots store it (DATA_MODEL.md §5, scan_refs). */
+export interface DiffRef {
+  refName: string;
+  oid: string;
+  baseAhead?: number | null;
+  mergedIntoDefault?: number | null;
+}
+
+/**
+ * Git ancestry facts gathered by record.ts, so this module stays Git-free (SESSION_TRACKING.md §6).
+ * A ref missing from `changed` was not checked (Git failed or the deadline passed) and is
+ * classified conservatively as rewritten.
+ */
+export interface Ancestry {
+  /** Per changed ref: commits added when the baseline tip is an ancestor of the current tip,
+   *  `false` when it is not (rewritten), `null` when a commit is missing (FR-034). */
+  changed: ReadonlyMap<string, number | false | null>;
+  /** Deleted refs whose baseline tip is contained in the current default branch. */
+  deletedMerged: ReadonlySet<string>;
+  /** Commits added to the default branch since the baseline; null when it was rewritten. */
+  defaultBranchAdvancedBy?: number | null;
+}
+
 export interface SessionDiffInput {
   baseline: Snapshot | null;
   current: ScanReport;
   /** Current snapshot refs (same shape as stored) for ref comparison. */
-  currentRefs: Array<{ refName: string; oid: string }>;
+  currentRefs: DiffRef[];
+  /** Ancestry facts; without them every changed ref is reported as rewritten. */
+  ancestry?: Ancestry;
   /** True when both baseline and current recorded path lists (storage.recordPaths enabled). */
   pathsAvailable: boolean;
   /** Current default-branch comparison ref OID, if known (for defaultBranchAdvancedBy). */
@@ -20,13 +45,16 @@ function refMap(refs: Array<{ refName: string; oid: string }>): Map<string, stri
   return m;
 }
 
-/**
- * Compares the current state with the previous recorded snapshot (SESSION_TRACKING.md §6).
- *
- * This function is deliberately Git-free so it stays a pure module. Callers that want exact
- * advanced/rewritten classification must add ancestry checks in `record.ts`; until then every
- * ref whose tip changed is reported conservatively as rewritten with an unknown commit count.
- */
+/** Refs whose tip changed between the snapshots: the set record.ts runs ancestry checks for. */
+export function changedRefs(baseline: Snapshot, currentRefs: DiffRef[]): Array<{ ref: string; from: string; to: string }> {
+  const after = refMap(currentRefs);
+  return baseline.refs.flatMap((r) => {
+    const to = after.get(r.refName);
+    return to && to !== r.oid ? [{ ref: r.refName, from: r.oid, to }] : [];
+  });
+}
+
+/** Compares the current state with the previous recorded snapshot (SESSION_TRACKING.md §6). */
 export function computeSessionSection(input: SessionDiffInput): SessionSection {
   if (!input.baseline) {
     return {
@@ -46,17 +74,30 @@ export function computeSessionSection(input: SessionDiffInput): SessionSection {
     if (!beforeRefs.has(ref)) added.push({ ref, oid });
   }
   for (const [ref, oid] of beforeRefs) {
-    if (!afterRefs.has(ref)) {
-      // "merged into default" needs Git ancestry, which this pure module does not run.
-      deleted.push({ ref, oid, merged: false });
+    if (!afterRefs.has(ref)) deleted.push({ ref, oid, merged: input.ancestry?.deletedMerged.has(ref) ?? false });
+  }
+  const missing: string[] = [];
+  let unchecked = 0;
+  for (const { ref, from, to } of changedRefs(input.baseline, input.currentRefs)) {
+    const fact = input.ancestry?.changed.get(ref);
+    if (typeof fact === 'number') {
+      advanced.push({ ref, from, to, newCommits: fact });
+      continue;
     }
-  }
-  for (const [ref, from] of beforeRefs) {
-    const to = afterRefs.get(ref);
-    if (!to || to === from) continue;
-    // Without Git ancestry we cannot prove a fast-forward, so classify conservatively.
+    // Not an ancestor (force-push, rebase, reset), a missing commit, or not checked.
     rewritten.push({ ref, from, to, newCommits: null });
+    if (fact === null) missing.push(ref);
+    else if (fact === undefined) unchecked += 1;
   }
+
+  // Newly merged (FR-033): a local branch with its own commits at the baseline that the default
+  // branch now contains (BRANCH_ANALYSIS.md §9). Both snapshots record the merged flag.
+  const current = new Map(input.currentRefs.map((r) => [r.refName, r]));
+  const newlyMerged = input.baseline.refs
+    .filter((b) => b.refName.startsWith('refs/heads/') && (b.baseAhead ?? 0) > 0 && b.mergedIntoDefault !== 1)
+    .filter((b) => current.get(b.refName)?.mergedIntoDefault === 1)
+    .map((b) => b.refName)
+    .sort();
 
   const headBefore = { branch: input.baseline.scan.headBranch, oid: input.baseline.scan.headOid };
   const headAfter = { branch: input.current.head.branch, oid: input.current.head.oid };
@@ -78,8 +119,11 @@ export function computeSessionSection(input: SessionDiffInput): SessionSection {
   const notes: string[] = [];
   if (input.clockSkew) notes.push('Baseline scan timestamp is in the future relative to this run; clock skew suspected.');
   if (!input.pathsAvailable) notes.push('Dirty path lists unavailable for one or both snapshots; only counts compared.');
-  if (rewritten.length > 0) {
-    notes.push('Changed refs were classified as rewritten because ancestry could not be verified.');
+  if (missing.length > 0) {
+    notes.push(`Baseline commits are no longer available for ${missing.length} ref(s) (garbage-collected or recorded in another clone); classified as rewritten.`);
+  }
+  if (unchecked > 0) {
+    notes.push(`${unchecked} changed ref(s) were classified as rewritten because ancestry could not be verified.`);
   }
 
   // Path diffs only when both snapshots recorded paths.
@@ -99,20 +143,17 @@ export function computeSessionSection(input: SessionDiffInput): SessionSection {
     newlyClean = [...new Set([...before].filter((k) => !after.has(k)).map((k) => k.split('\0')[1] ?? k))].sort();
   }
 
-  // Default-branch progress: zero when unchanged; unknown (null) when the OID moved because
-  // proving a fast-forward would require Git ancestry.
+  // Default-branch progress: zero when unchanged; otherwise from ancestry, null when unknown.
   let defaultBranchAdvancedBy: number | null | undefined = undefined;
   const baselineBaseOid = input.baseline.scan.defaultComparisonOid;
   const currentBaseOid = input.currentDefaultComparisonOid ?? null;
   if (baselineBaseOid && currentBaseOid) {
-    defaultBranchAdvancedBy = baselineBaseOid === currentBaseOid ? 0 : null;
+    defaultBranchAdvancedBy = baselineBaseOid === currentBaseOid ? 0 : (input.ancestry?.defaultBranchAdvancedBy ?? null);
   }
 
   const beforeFetch = input.baseline.scan.lastFetchAt;
   const afterFetch = input.current.remoteFreshness.lastFetchAt;
   const fetchedSinceBaseline = beforeFetch && afterFetch ? afterFetch > beforeFetch : null;
-
-  const newlyMerged: string[] = [];
 
   return {
     status: 'compared',

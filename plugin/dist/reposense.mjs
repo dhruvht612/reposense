@@ -12648,12 +12648,41 @@ async function commitDetail(repo, oid) {
 		files
 	};
 }
-var NO_EXT;
+/**
+* Whether `ancestor` is reachable from `descendant` (`git merge-base --is-ancestor`, exit 0 / 1).
+* Returns null when either commit is missing, e.g. garbage-collected after a rewrite or recorded
+* in another clone (SESSION_TRACKING.md §6-7, FR-034). Stored OIDs are validated first so a
+* tampered database cannot smuggle an option into the Git call.
+*/
+async function isAncestor(repo, ancestor, descendant) {
+	if (!OID.test(ancestor) || !OID.test(descendant)) return null;
+	const res = await repo.git.run(repo.root, [
+		"merge-base",
+		"--is-ancestor",
+		"--end-of-options",
+		ancestor,
+		descendant
+	]);
+	return res.exitCode === 0 ? true : res.exitCode === 1 ? false : null;
+}
+/** Commit OID a ref points to, or null when it does not resolve to a commit. */
+async function resolveCommit(repo, ref) {
+	const res = await repo.git.run(repo.root, [
+		"rev-parse",
+		"--verify",
+		"--quiet",
+		"--end-of-options",
+		`${ref}^{commit}`
+	]);
+	return res.exitCode === 0 ? res.stdout.toString("utf8").trim() || null : null;
+}
+var NO_EXT, OID;
 var init_history = __esmMin((() => {
 	init_parsers();
 	init_errors$2();
 	init_text();
 	NO_EXT = ["--no-ext-diff", "--no-textconv"];
+	OID = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 }));
 // node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
@@ -19022,6 +19051,40 @@ function listSessionsForWorktree(db, worktreeId, limit = 50) {
 function getRepositoryByCommonDir(db, commonDir) {
 	return one(db, "SELECT * FROM repositories WHERE common_dir_key = ?", normalizePathKey(commonDir)) ?? null;
 }
+/**
+* Retention (FR-035, DATA_MODEL.md §8): drop scans older than `retentionDays` and beyond the
+* newest `maxScansPerWorktree` per worktree, but never the kept scans or the newest scan of a
+* resumable session (one with an external id: Claude or REPOSENSE_SESSION_ID) active within the
+* window. Plain CLI scans are one-scan sessions that are never resumed; protecting them would
+* disable the per-worktree cap. Child rows go by ON DELETE CASCADE. Returns scans deleted.
+*/
+function pruneScans(db, options) {
+	const now = options.now ?? /* @__PURE__ */ new Date();
+	const cutoff = (/* @__PURE__ */ new Date(now.getTime() - options.retentionDays * 864e5)).toISOString();
+	const params = {
+		cutoff,
+		max: options.maxScansPerWorktree,
+		keep: JSON.stringify(options.keepScanIds)
+	};
+	const deleted = transaction(db, () => {
+		const result = db.prepare(`DELETE FROM scans
+         WHERE id NOT IN (SELECT value FROM json_each(@keep))
+           AND id NOT IN (
+             SELECT (SELECT s.id FROM scans s WHERE s.session_id = se.id ORDER BY s.started_at DESC, s.rowid DESC LIMIT 1)
+             FROM sessions se WHERE se.external_id IS NOT NULL AND se.last_activity_at >= @cutoff)
+           AND (started_at < @cutoff OR id IN (
+             SELECT id FROM (
+               SELECT id, ROW_NUMBER() OVER (PARTITION BY worktree_id ORDER BY started_at DESC, rowid DESC) AS rn FROM scans)
+             WHERE rn > @max))`).run(params);
+		db.exec("DELETE FROM sessions WHERE id NOT IN (SELECT session_id FROM scans)");
+		db.prepare(`DELETE FROM worktrees WHERE last_seen_at < @cutoff
+         AND id NOT IN (SELECT worktree_id FROM scans) AND id NOT IN (SELECT worktree_id FROM sessions)`).run({ cutoff });
+		db.exec("DELETE FROM repositories WHERE id NOT IN (SELECT repository_id FROM worktrees)");
+		return Number(result.changes);
+	});
+	if (deleted > 0) db.exec("PRAGMA optimize");
+	return deleted;
+}
 var init_store = __esmMin((() => {
 	init_errors$2();
 	init_db();
@@ -19032,13 +19095,19 @@ function refMap(refs) {
 	for (const r of refs) m.set(r.refName, r.oid);
 	return m;
 }
-/**
-* Compares the current state with the previous recorded snapshot (SESSION_TRACKING.md §6).
-*
-* This function is deliberately Git-free so it stays a pure module. Callers that want exact
-* advanced/rewritten classification must add ancestry checks in `record.ts`; until then every
-* ref whose tip changed is reported conservatively as rewritten with an unknown commit count.
-*/
+/** Refs whose tip changed between the snapshots: the set record.ts runs ancestry checks for. */
+function changedRefs(baseline, currentRefs) {
+	const after = refMap(currentRefs);
+	return baseline.refs.flatMap((r) => {
+		const to = after.get(r.refName);
+		return to && to !== r.oid ? [{
+			ref: r.refName,
+			from: r.oid,
+			to
+		}] : [];
+	});
+}
+/** Compares the current state with the previous recorded snapshot (SESSION_TRACKING.md §6). */
 function computeSessionSection(input) {
 	if (!input.baseline) return {
 		status: "no-baseline",
@@ -19060,18 +19129,32 @@ function computeSessionSection(input) {
 	for (const [ref, oid] of beforeRefs) if (!afterRefs.has(ref)) deleted.push({
 		ref,
 		oid,
-		merged: false
+		merged: input.ancestry?.deletedMerged.has(ref) ?? false
 	});
-	for (const [ref, from] of beforeRefs) {
-		const to = afterRefs.get(ref);
-		if (!to || to === from) continue;
+	const missing = [];
+	let unchecked = 0;
+	for (const { ref, from, to } of changedRefs(input.baseline, input.currentRefs)) {
+		const fact = input.ancestry?.changed.get(ref);
+		if (typeof fact === "number") {
+			advanced.push({
+				ref,
+				from,
+				to,
+				newCommits: fact
+			});
+			continue;
+		}
 		rewritten.push({
 			ref,
 			from,
 			to,
 			newCommits: null
 		});
+		if (fact === null) missing.push(ref);
+		else if (fact === void 0) unchecked += 1;
 	}
+	const current = new Map(input.currentRefs.map((r) => [r.refName, r]));
+	const newlyMerged = input.baseline.refs.filter((b) => b.refName.startsWith("refs/heads/") && (b.baseAhead ?? 0) > 0 && b.mergedIntoDefault !== 1).filter((b) => current.get(b.refName)?.mergedIntoDefault === 1).map((b) => b.refName).sort();
 	const headBefore = {
 		branch: input.baseline.scan.headBranch,
 		oid: input.baseline.scan.headOid
@@ -19096,7 +19179,8 @@ function computeSessionSection(input) {
 	const notes = [];
 	if (input.clockSkew) notes.push("Baseline scan timestamp is in the future relative to this run; clock skew suspected.");
 	if (!input.pathsAvailable) notes.push("Dirty path lists unavailable for one or both snapshots; only counts compared.");
-	if (rewritten.length > 0) notes.push("Changed refs were classified as rewritten because ancestry could not be verified.");
+	if (missing.length > 0) notes.push(`Baseline commits are no longer available for ${missing.length} ref(s) (garbage-collected or recorded in another clone); classified as rewritten.`);
+	if (unchecked > 0) notes.push(`${unchecked} changed ref(s) were classified as rewritten because ancestry could not be verified.`);
 	let newlyDirty = [];
 	let newlyClean = [];
 	if (input.pathsAvailable) {
@@ -19115,11 +19199,10 @@ function computeSessionSection(input) {
 	let defaultBranchAdvancedBy = void 0;
 	const baselineBaseOid = input.baseline.scan.defaultComparisonOid;
 	const currentBaseOid = input.currentDefaultComparisonOid ?? null;
-	if (baselineBaseOid && currentBaseOid) defaultBranchAdvancedBy = baselineBaseOid === currentBaseOid ? 0 : null;
+	if (baselineBaseOid && currentBaseOid) defaultBranchAdvancedBy = baselineBaseOid === currentBaseOid ? 0 : input.ancestry?.defaultBranchAdvancedBy ?? null;
 	const beforeFetch = input.baseline.scan.lastFetchAt;
 	const afterFetch = input.current.remoteFreshness.lastFetchAt;
 	const fetchedSinceBaseline = beforeFetch && afterFetch ? afterFetch > beforeFetch : null;
-	const newlyMerged = [];
 	return {
 		status: "compared",
 		baseline: {
@@ -19252,6 +19335,43 @@ function baselineRecordedPaths(baseline) {
 	if (baseline.paths.length > 0) return true;
 	return baseline.scan.stagedCount === 0 && baseline.scan.unstagedCount === 0 && (baseline.scan.untrackedCount ?? 0) === 0 && baseline.scan.conflictedCount === 0;
 }
+/**
+* Ancestry facts for the session diff (SESSION_TRACKING.md §6; FR-032-FR-034). Git calls share
+* the runner's concurrency limit. A failed check leaves the ref out, so it is reported as rewritten.
+*/
+async function gatherAncestry(repo, baseline, currentRefs, currentBaseOid) {
+	const safe = async (fn) => {
+		try {
+			return await fn();
+		} catch {
+			return;
+		}
+	};
+	const advancedBy = async (from, to) => {
+		const ancestor = await isAncestor(repo, from, to);
+		return ancestor === true ? countCommits(repo, [`${from}..${to}`]) : ancestor;
+	};
+	const changed = /* @__PURE__ */ new Map();
+	const deletedMerged = /* @__PURE__ */ new Set();
+	const present = new Set(currentRefs.map((r) => r.refName));
+	await Promise.all([...changedRefs(baseline, currentRefs).map(async ({ ref, from, to }) => {
+		const fact = await safe(() => advancedBy(from, to));
+		if (fact !== void 0) changed.set(ref, fact);
+	}), ...baseline.refs.filter((r) => currentBaseOid && !present.has(r.refName)).map(async (r) => {
+		if (currentBaseOid && await safe(() => isAncestor(repo, r.oid, currentBaseOid))) deletedMerged.add(r.refName);
+	})]);
+	const baseFrom = baseline.scan.defaultComparisonOid;
+	if (!baseFrom || !currentBaseOid || baseFrom === currentBaseOid) return {
+		changed,
+		deletedMerged
+	};
+	const progress = await safe(() => advancedBy(baseFrom, currentBaseOid));
+	return {
+		changed,
+		deletedMerged,
+		defaultBranchAdvancedBy: typeof progress === "number" ? progress : null
+	};
+}
 async function recordScan(input) {
 	const persist = input.persist ?? true;
 	if (persist && !input.config.scan.record) return { session: {
@@ -19301,10 +19421,12 @@ async function recordScan(input) {
 			...input.baselineSessionId ? { sessionId: input.baselineSessionId } : {}
 		});
 		const baseline = baselineScan ? getScanSnapshot(db.db, baselineScan.id) : null;
+		const cmpRef = input.report.defaultBranch.comparisonRef;
+		const defaultComparisonOid = cmpRef ? await resolveCommit(input.repo, cmpRef).catch(() => null) : null;
 		const snapshot = buildScanSnapshot({
 			report: input.report,
 			...input.remoteRefs ? { remoteRefs: input.remoteRefs } : {},
-			defaultComparisonOid: input.defaultComparisonOid ?? null,
+			defaultComparisonOid,
 			recordPaths: input.config.storage.recordPaths,
 			maxFiles: input.config.workingTree.maxFiles
 		});
@@ -19323,14 +19445,21 @@ async function recordScan(input) {
 		const session = computeSessionSection({
 			baseline,
 			current: input.report,
-			currentRefs: snapshot.refs.map((r) => ({
-				refName: r.refName,
-				oid: r.oid
-			})),
+			currentRefs: snapshot.refs,
+			...baseline ? { ancestry: await gatherAncestry(input.repo, baseline, snapshot.refs, snapshot.defaultComparisonOid) } : {},
 			pathsAvailable,
 			currentDefaultComparisonOid: snapshot.defaultComparisonOid,
 			clockSkew: baseline ? baseline.scan.startedAt > input.report.generatedAt : false
 		});
+		if (scanId) try {
+			pruneScans(db.db, {
+				retentionDays: input.config.storage.retentionDays,
+				maxScansPerWorktree: input.config.storage.maxScansPerWorktree,
+				keepScanIds: baseline ? [scanId, baseline.scan.id] : [scanId]
+			});
+		} catch (error) {
+			input.onWarn?.(`retention skipped: ${error instanceof Error ? error.message : String(error)}`);
+		}
 		const withCurrent = sessionRow ? {
 			...session,
 			current: {
@@ -19354,6 +19483,7 @@ async function recordScan(input) {
 	}
 }
 var init_record = __esmMin((() => {
+	init_history();
 	init_config();
 	init_errors$2();
 	init_db();
@@ -19962,6 +20092,7 @@ async function loadBasics(ctx, errors, head) {
 		primary
 	};
 }
+/** Current OID of the default comparison ref, used to compare default-branch progress. */
 /** Full repository report (FR-001 - FR-025, TECHNICAL_SPEC.md §6.1). No session data. */
 async function scanRepository(ctx, options = {}) {
 	const started = performance.now();
@@ -20481,25 +20612,13 @@ async function maybeRecordScan(entry, report, env) {
 	const config = entry.ctx.config;
 	if (!config.scan.record || env.REPOSENSE_NO_RECORD === "1") return report;
 	try {
-		let defaultComparisonOid = null;
-		const cmpRef = report.defaultBranch.comparisonRef;
-		if (cmpRef) {
-			const res = await entry.ctx.repo.git.run(entry.ctx.repo.root, [
-				"rev-parse",
-				"--verify",
-				"--quiet",
-				"--end-of-options",
-				`${cmpRef}^{commit}`
-			]);
-			defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString("utf8").trim() || null : null;
-		}
 		const record = await recordScan({
 			report,
+			repo: entry.ctx.repo,
 			config,
 			home: entry.ctx.home,
 			trigger: "dashboard-scan",
-			sessionSource: "dashboard",
-			defaultComparisonOid
+			sessionSource: "dashboard"
 		});
 		return {
 			...report,
@@ -21466,27 +21585,15 @@ async function analyze(input, env, plugin, debug) {
 	let report = await scanRepository(ctx);
 	if (input.source !== "compact" && ctx.config.scan.record && env.REPOSENSE_NO_RECORD !== "1") {
 		const externalId = input.sessionId ? input.source === "clear" ? `${input.sessionId}#clear-${report.generatedAt}` : input.sessionId : null;
-		let defaultComparisonOid = null;
-		const cmpRef = report.defaultBranch.comparisonRef;
-		if (cmpRef) {
-			const res = await ctx.repo.git.run(ctx.repo.root, [
-				"rev-parse",
-				"--verify",
-				"--quiet",
-				"--end-of-options",
-				`${cmpRef}^{commit}`
-			]);
-			defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString("utf8").trim() || null : null;
-		}
 		const trigger = TRIGGERS[input.source];
 		const recorded = await recordScan({
 			report,
+			repo: ctx.repo,
 			config: ctx.config,
 			home: ctx.home,
 			trigger,
 			sessionSource: "claude",
 			externalSessionId: externalId,
-			defaultComparisonOid,
 			onWarn: (m) => debug.push(`storage: ${m}`)
 		});
 		report = {
@@ -21721,26 +21828,14 @@ function writeReport(format, report, claudeMaxChars) {
 async function maybeRecord(report, ctx, trigger, explicitNoRecord) {
 	if (explicitNoRecord || !ctx.config.scan.record || process$2.env.REPOSENSE_NO_RECORD === "1") return report;
 	try {
-		let defaultComparisonOid = null;
-		const cmpRef = report.defaultBranch.comparisonRef;
-		if (cmpRef) {
-			const res = await ctx.repo.git.run(ctx.repo.root, [
-				"rev-parse",
-				"--verify",
-				"--quiet",
-				"--end-of-options",
-				`${cmpRef}^{commit}`
-			]);
-			defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString("utf8").trim() || null : null;
-		}
 		const recorded = await recordScan({
 			report,
+			repo: ctx.repo,
 			config: ctx.config,
 			home: ctx.home,
 			trigger,
 			sessionSource: process$2.env.REPOSENSE_SESSION_ID ? "env" : "cli",
 			externalSessionId: process$2.env.REPOSENSE_SESSION_ID ?? null,
-			defaultComparisonOid,
 			onWarn: (m) => {
 				process$2.stderr.write(`reposense: warn: ${m}\n`);
 			}
@@ -21876,26 +21971,14 @@ function createProgram() {
 				let session;
 				let scanId;
 				try {
-					let defaultComparisonOid = null;
-					const cmpRef = base.defaultBranch.comparisonRef;
-					if (cmpRef) {
-						const res = await ctx.repo.git.run(ctx.repo.root, [
-							"rev-parse",
-							"--verify",
-							"--quiet",
-							"--end-of-options",
-							`${cmpRef}^{commit}`
-						]);
-						defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString("utf8").trim() || null : null;
-					}
 					const result = await recordScan({
 						report: base,
+						repo: ctx.repo,
 						config: ctx.config,
 						home: ctx.home,
 						trigger: "cli-since-last-session",
 						sessionSource: process$2.env.REPOSENSE_SESSION_ID ? "env" : "cli",
 						externalSessionId: process$2.env.REPOSENSE_SESSION_ID ?? null,
-						defaultComparisonOid,
 						persist: persisted,
 						baselineScanId: local.scan ?? null,
 						baselineSessionId: local.session ?? null,

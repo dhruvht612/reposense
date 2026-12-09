@@ -123,21 +123,15 @@ async function analyze(input: HookInput & { cwd: string }, env: NodeJS.ProcessEn
         ? `${input.sessionId}#clear-${report.generatedAt}`
         : input.sessionId
       : null;
-    let defaultComparisonOid: string | null = null;
-    const cmpRef = report.defaultBranch.comparisonRef;
-    if (cmpRef) {
-      const res = await ctx.repo.git.run(ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${cmpRef}^{commit}`]);
-      defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
-    }
     const trigger = TRIGGERS[input.source as Exclude<Source, 'compact'>];
     const recorded = await recordScan({
       report,
+      repo: ctx.repo,
       config: ctx.config,
       home: ctx.home,
       trigger,
       sessionSource: 'claude',
       externalSessionId: externalId,
-      defaultComparisonOid,
       onWarn: (m) => debug.push(`storage: ${m}`),
     });
     report = { ...report, ...(recorded.scanId ? { scanId: recorded.scanId } : {}), session: recorded.session };

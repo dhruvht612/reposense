@@ -190,20 +190,13 @@ async function maybeRecordScan(entry: RepoEntry, report: ScanReport, env: NodeJS
   const config = entry.ctx.config;
   if (!config.scan.record || env.REPOSENSE_NO_RECORD === '1') return report;
   try {
-    // compute default comparison OID for better session diff
-    let defaultComparisonOid: string | null = null;
-    const cmpRef = report.defaultBranch.comparisonRef;
-    if (cmpRef) {
-      const res = await entry.ctx.repo.git.run(entry.ctx.repo.root, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${cmpRef}^{commit}`]);
-      defaultComparisonOid = res.exitCode === 0 ? res.stdout.toString('utf8').trim() || null : null;
-    }
     const record = await recordScan({
       report,
+      repo: entry.ctx.repo,
       config,
       home: entry.ctx.home,
       trigger: 'dashboard-scan',
       sessionSource: 'dashboard',
-      defaultComparisonOid,
     });
     return { ...report, ...(record.scanId ? { scanId: record.scanId } : {}), session: record.session };
   } catch (error) {

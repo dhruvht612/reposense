@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Normative for the MVP. Implemented except ancestry-based classification (§6: every changed ref is reported as rewritten), newly-merged detection, and retention (FR-035). |
+| Status | Normative for the MVP. Implemented, including ancestry-based classification (§6), newly-merged detection and retention (§8). Not yet implemented: the `HISTORY_REWRITTEN` finding for rewritten refs, and per-ref commit lists for advanced refs. |
 | Last updated | 2026-12-07 |
 | Related | [PRD.md §10.4](../PRD.md#104-session-awareness) · [DATA_MODEL.md](../DATA_MODEL.md) · [ARCHITECTURE.md §8.1](../ARCHITECTURE.md#81-session-comparison-workflow) · [CLAUDE_INTEGRATION.md](CLAUDE_INTEGRATION.md) |
 
@@ -129,7 +129,7 @@ Ref comparison is bounded: at most `maxBranches` local refs plus their remote co
 Retention runs after each recorded scan ([DATA_MODEL.md §8](../DATA_MODEL.md#8-retention-policy)):
 
 - Keep scans for 90 days and at most 200 per worktree (configurable).
-- Never delete the baseline in use or the latest scan of recently active sessions.
+- Never delete the baseline in use, or the latest scan of a recently active *resumable* session (one with an external id: a Claude session or `REPOSENSE_SESSION_ID`). Plain CLI scans are one-scan sessions and count toward the cap like any other scan.
 - Remove empty sessions, stale worktrees and orphan repositories.
 - Users can delete everything by removing the RepoSense home directory, or disable recording with `scan.record: false` / `REPOSENSE_NO_RECORD=1`.
 
